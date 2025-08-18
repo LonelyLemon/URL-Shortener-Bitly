@@ -1,2 +1,3 @@
-# ignore file in whole project
+# Virtual environments
+.venv
 .env

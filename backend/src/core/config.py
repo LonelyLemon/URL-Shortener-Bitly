@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     DB_PASSWORD: str
     DB_HOST: str
     DB_PORT: int
+    SQLALCHEMY_DATABASE_URL: str
 
     OPENAI_API_KEY: str
     OPENAI_API_URL: str = "https://api.openai.com/v1"
@@ -36,7 +37,6 @@ class Settings(BaseSettings):
     CORS_HEADERS: list[str] = ["*"]
 
     # Session
-    JWT_SECRET_KEY: str
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRES: int = 86400
     REFRESH_TOKEN_EXPIRES: int = 30
