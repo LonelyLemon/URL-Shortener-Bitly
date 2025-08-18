@@ -1,19 +1,15 @@
+import fastapi
+
 from contextlib import asynccontextmanager
 from pathlib import Path
-
-import fastapi
-import uvicorn
-from fastapi import APIRouter, File, Form, Request, UploadFile, status
-from fastapi.responses import Response
-from src.core.db import SessionDep
-
-router = APIRouter()
+from fastapi import Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import JSONResponse
+
 from src.core.config import settings
 
 # from src.pre_start import seed_data
-from src.routers import api_router
+from src.routers import user
 
 # from src.utils.migartion import run_alembic_migrations
 from starlette.middleware.cors import CORSMiddleware
@@ -45,5 +41,7 @@ app.add_middleware(
     allow_headers=settings.CORS_HEADERS,
 )
 
-app.include_router(api_router)
-
+app.include_router(user.register_route)
+app.include_router(user.login_route)
+app.include_router(user.get_user_route)
+app.include_router(user.refresh_token_route)
