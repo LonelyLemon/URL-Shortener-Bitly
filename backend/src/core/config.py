@@ -25,8 +25,8 @@ class Settings(BaseSettings):
     DB_HOST: str
     DB_PORT: int = 5432
 
-    OPEN_API_KEY: str
-    OPEN_API_URL: str = "https://api.openai.com/v1"
+    OPENAI_API_KEY: str
+    OPENAI_API_URL: str = "https://api.openai.com/v1"
 
     DATABASE_POOL_SIZE: int = 16
     DATABASE_POOL_TTL: int = 60 * 20  # 20 minutes
