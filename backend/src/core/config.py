@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     CORS_HEADERS: list[str] = ["*"]
 
     # Session
+    JWT_SECRET_KEY: str
+    JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRES: int = 86400
     REFRESH_TOKEN_EXPIRES: int = 30
 
