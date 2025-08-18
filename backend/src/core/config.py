@@ -1,10 +1,9 @@
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated, Any, Literal
-
-from pydantic import AnyUrl, BeforeValidator, PostgresDsn, computed_field
+from pydantic import PostgresDsn, computed_field
 from pydantic_core import MultiHostUrl
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
 from src.core.constants import Environment
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent.parent
@@ -23,7 +22,7 @@ class Settings(BaseSettings):
     DB_USER: str
     DB_PASSWORD: str
     DB_HOST: str
-    DB_PORT: int = 5432
+    DB_PORT: int
 
     OPEN_API_KEY: str
     OPEN_API_URL: str = "https://api.openai.com/v1"
