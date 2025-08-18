@@ -2,8 +2,8 @@ from passlib.context import CryptContext
 from jose import jwt, JWTError
 from datetime import datetime, timedelta, timezone
 
-from src.core.config import settings
-from src.exceptions import CredentialException
+from backend.src.config import settings
+from backend.src.exceptions import CredentialException
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 

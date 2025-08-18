@@ -1,6 +1,7 @@
 from sqlalchemy import String, Boolean, Enum
 from sqlalchemy.orm import Mapped, mapped_column
-from src.core.base_model import Base
+
+from backend.src.base_model import Base
 
 
 # class MembershipPlan(str, enum.Enum):

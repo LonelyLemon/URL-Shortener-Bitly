@@ -4,12 +4,12 @@ from sqlalchemy.future import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from jose import JWTError
 
-from src.schemas.user import UserCreate, UserResponse
-from src.core.db import SessionDep
-from src.exceptions import ExistedUserCheck, InvalidPassword, InvalidUser, CredentialException
-from src.model.models import User
-from src.service.auth_services import get_password_hash, verify_password, create_access_token, create_refresh_token, decode_token
-from src.auth.dependencies import get_current_user
+from backend.src.auth.schemas import UserCreate, UserResponse
+from backend.src.database import SessionDep
+from backend.src.exceptions import ExistedUserCheck, InvalidPassword, InvalidUser, CredentialException
+from backend.src.auth.models import User
+from backend.src.auth.services import get_password_hash, verify_password, create_access_token, create_refresh_token, decode_token
+from backend.src.auth.dependencies import get_current_user
 
 #       REGISTER ROUTE      #
 
