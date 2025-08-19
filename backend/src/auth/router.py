@@ -19,7 +19,7 @@ register_route = APIRouter(
 
 @register_route.post('/register', response_model=UserResponse)
 async def register(user: UserCreate, 
-                   db: AsyncSession = Depends(SessionDep)):
+                   db: SessionDep):
     result = await db.execute(select(User).where(user.email == User.email))
     existed_user = result.scalar_one_or_none()
     if existed_user:
@@ -47,8 +47,8 @@ login_route = APIRouter(
 )
 
 @register_route.post('/login')
-async def login(login_request: OAuth2PasswordRequestForm = Depends(), 
-                db: AsyncSession = Depends(SessionDep)):
+async def login(db: SessionDep, 
+                login_request: OAuth2PasswordRequestForm = Depends()):
     result = await db.execute(select(User).where(User.email == login_request.username))
     user = result.scalar_one_or_none()
     if user is None:
