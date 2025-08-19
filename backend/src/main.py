@@ -7,7 +7,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from src.core.config import settings
-from src.auth import router
+from src.auth.router import auth_route
+from src.users.router import user_route
+
 
 # from src.utils.migartion import run_alembic_migrations
 from starlette.middleware.cors import CORSMiddleware
@@ -39,7 +41,5 @@ app.add_middleware(
     allow_headers=settings.CORS_HEADERS,
 )
 
-app.include_router(router.register_route)
-app.include_router(router.login_route)
-app.include_router(router.get_user_route)
-app.include_router(router.refresh_token_route)
+app.include_router(auth_route)
+app.include_router(user_route)

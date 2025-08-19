@@ -1,14 +1,15 @@
 import uuid
 
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy import TIMESTAMP, MetaData
 from sqlalchemy.orm import DeclarativeBase, Mapped, declared_attr, mapped_column
 
-from src.auth.constants import DB_NAMING_CONVENTION
-from src.auth.utils import time_now
+from src.core.constants import DB_NAMING_CONVENTION
 
 metadata = MetaData(naming_convention=DB_NAMING_CONVENTION)
 
+def time_now() -> datetime:
+    return datetime.now(timezone.utc)
 
 class Base(DeclarativeBase):
     __abstract__ = True

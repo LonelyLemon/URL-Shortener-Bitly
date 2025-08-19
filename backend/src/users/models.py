@@ -1,12 +1,7 @@
-from sqlalchemy import String, Boolean, Enum
+from sqlalchemy import String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.core.base_model import Base
-
-
-# class MembershipPlan(str, enum.Enum):
-#     BASIC = "basic"
-#     VIP = "vip"
 
 
 class User(Base):
@@ -15,9 +10,3 @@ class User(Base):
     username: Mapped[str] = mapped_column(String(50), unique=True, index=True, nullable=False)
     email: Mapped[str] = mapped_column(String(100), unique=True, index=True, nullable=False)
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
-
-    # membership_plan: Mapped[MembershipPlan] = mapped_column(
-    #     Enum(MembershipPlan),
-    #     default=MembershipPlan.BASIC,
-    #     nullable=False
-    # )

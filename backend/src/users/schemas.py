@@ -2,11 +2,6 @@ import uuid
 from typing import Optional
 from pydantic import BaseModel, EmailStr
 
-# class UserBase(BaseModel):
-#     username: str
-#     email: EmailStr
-#     # membership_plan: MembershipPlan = MembershipPlan.BASIC
-
 class UserCreate(BaseModel):
     username: str
     email: EmailStr

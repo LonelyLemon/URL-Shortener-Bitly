@@ -1,52 +1,22 @@
 from fastapi import APIRouter, Depends
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.future import select
-from sqlalchemy.ext.asyncio import AsyncSession
 from jose import JWTError
 
-from src.auth.schemas import UserCreate, UserResponse
 from src.core.database import SessionDep
-from src.core.exceptions import ExistedUserCheck, InvalidPassword, InvalidUser, CredentialException
-from src.auth.models import User
-from src.auth.services import get_password_hash, verify_password, create_access_token, create_refresh_token, decode_token
-from src.auth.dependencies import get_current_user
+from src.core.exceptions import InvalidPassword, InvalidUser, CredentialException
+from src.users.models import User
+from src.auth.services import verify_password, create_access_token, create_refresh_token, decode_token
 
-#       REGISTER ROUTE      #
 
-register_route = APIRouter(
-    tags=["Register"]
-)
-
-@register_route.post('/register', response_model=UserResponse)
-async def register(user: UserCreate, 
-                   db: SessionDep):
-    result = await db.execute(select(User).where(user.email == User.email))
-    existed_user = result.scalar_one_or_none()
-    if existed_user:
-        raise ExistedUserCheck()
-    hashed_pw = get_password_hash(user.password)
-    new_user = User(
-        username = user.username,
-        email = user.email,
-        hashed_password = hashed_pw
-    )
-    db.add(new_user)
-    await db.commit()
-    await db.refresh(new_user)
-    return new_user
-
-#       END REGISTER ROUTE      #
-
-#---------------------------------------------------------------#
-
-#       LOGIN ROUTE      #
-
-login_route = APIRouter(
-    tags=["Login"],
+auth_route = APIRouter(
+    tags=["Authentication"],
     prefix="/auth"
 )
 
-@register_route.post('/login')
+#       LOGIN ROUTE      #
+
+@auth_route.post('/login')
 async def login(db: SessionDep, 
                 login_request: OAuth2PasswordRequestForm = Depends()):
     result = await db.execute(select(User).where(User.email == login_request.username))
@@ -69,12 +39,7 @@ async def login(db: SessionDep,
 
 #       REFRESH TOKEN ROUTE      #
 
-refresh_token_route = APIRouter(
-    tags=["Refresh-Token"],
-    prefix="/auth"
-)
-
-@refresh_token_route.post('/refresh')
+@auth_route.post('/refresh')
 async def refresh_token(refresh_token: str):
     try:
         payload = decode_token(refresh_token)
@@ -93,16 +58,3 @@ async def refresh_token(refresh_token: str):
 #       END REFRESH TOKEN ROUTE      #
 
 #---------------------------------------------------------------#
-
-#       USER ROUTE      #
-
-get_user_route = APIRouter(
-    tags=["User"],
-    prefix="/auth"
-)
-
-@get_user_route.get('/me')
-async def get_user(current_user: UserResponse = Depends(get_current_user)):
-    return current_user
-
-#       END USER ROUTE
