@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Body, BackgroundTasks
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.future import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -6,10 +6,11 @@ from jose import JWTError
 
 from src.auth.schemas import UserCreate, UserResponse
 from src.core.database import SessionDep
-from src.core.exceptions import ExistedUserCheck, InvalidPassword, InvalidUser, CredentialException
+from src.core.exceptions import ExistedUserCheck, InvalidPassword, InvalidUser, CredentialException, InvalidPasswordMatch
 from src.auth.models import User
-from src.auth.services import get_password_hash, verify_password, create_access_token, create_refresh_token, decode_token
+from src.auth.services import get_password_hash, verify_password, create_access_token, create_refresh_token, decode_token, create_reset_token, verify_reset_token
 from src.auth.dependencies import get_current_user
+from src.auth.send_mail import send_reset_email
 
 #       REGISTER ROUTE      #
 
@@ -46,7 +47,7 @@ login_route = APIRouter(
     prefix="/auth"
 )
 
-@register_route.post('/login')
+@login_route.post('/login')
 async def login(db: SessionDep, 
                 login_request: OAuth2PasswordRequestForm = Depends()):
     result = await db.execute(select(User).where(User.email == login_request.username))
@@ -93,6 +94,50 @@ async def refresh_token(refresh_token: str):
 #       END REFRESH TOKEN ROUTE      #
 
 #---------------------------------------------------------------#
+
+#---------------------------------------------------------------#
+
+#       FORGET PASSWORD ROUTE      #
+
+forget_password_route = APIRouter(
+    tags=["Forget-Password"],
+    prefix="/auth"
+)
+
+@forget_password_route.post('/forget-password')
+async def forget_password(db: SessionDep, background_tasks: BackgroundTasks ,email: str = Body(...),):
+    result = await db.execute(select(User).where(User.email == email))
+    user = result.scalar_one_or_none()
+    if not user:
+        raise InvalidUser()
+    reset_token = create_reset_token(user.email)
+    send_reset_email(background_tasks, user.email, reset_token)
+    return {"msg": "Reset email sent"}
+
+@forget_password_route.post('/reset-password') 
+async def reset_password(db: SessionDep, 
+                         token:str = Body(...), 
+                         new_password: str = Body(...),
+                         confirm_password: str = Body(...)):
+    if new_password != confirm_password:
+        raise InvalidPasswordMatch()
+
+    email = verify_reset_token(token)
+
+    result = await db.execute(select(User).where(User.email == email))
+    user = result.scalar_one_or_none()
+    if not user:
+        raise InvalidUser()
+    
+    user.hashed_password = get_password_hash(new_password)
+    db.add(user)
+    await db.commit()
+    await db.refresh(user)
+
+#       END FORGET PASSWORD ROUTE      #
+
+#---------------------------------------------------------------#
+
 
 #       USER ROUTE      #
 

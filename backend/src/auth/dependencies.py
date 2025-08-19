@@ -19,7 +19,7 @@ async def get_current_user(db: SessionDep,
     user_id = payload.get("sub")
     if not user_id:
         raise InvalidToken()
-    result = await db.execute(select(User).where(User.id == user_id))
+    result = await db.execute(select(User).where(User.email == user_id))
     user = result.scalar_one_or_none()
     if not user:
         raise InvalidUser()
