@@ -10,8 +10,8 @@ from src.core.exceptions import InvalidUser, InvalidToken
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
-async def get_current_user(token:str = Depends(oauth2_scheme),
-                           db: AsyncSession = Depends(SessionDep)) -> User:
+async def get_current_user(db: SessionDep, 
+                           token:str = Depends(oauth2_scheme)) -> User:
 
     payload = decode_token(token)
     if not payload:

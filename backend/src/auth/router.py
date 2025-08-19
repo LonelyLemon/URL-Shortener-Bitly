@@ -51,7 +51,7 @@ async def login(db: SessionDep,
                 login_request: OAuth2PasswordRequestForm = Depends()):
     result = await db.execute(select(User).where(User.email == login_request.username))
     user = result.scalar_one_or_none()
-    if user is None:
+    if not user:
         raise InvalidUser()
     if not verify_password(login_request.password, user.hashed_password):
         raise InvalidPassword()

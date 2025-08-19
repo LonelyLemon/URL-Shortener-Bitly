@@ -18,13 +18,13 @@ class Base(DeclarativeBase):
     def __tablename__(cls) -> str:
         return cls.__name__.lower()
 
-    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, index=True, autoincrement=True)
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, index=True, nullable=False, default=uuid.uuid4)
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), default=time_now
     )
     updated_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), default=time_now, onupdate=time_now
-    )
+    )   
 
     def to_dict(self) -> dict:
         return {
