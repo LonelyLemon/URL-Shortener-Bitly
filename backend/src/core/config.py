@@ -1,13 +1,11 @@
-from functools import lru_cache
 from pathlib import Path
-from typing import Annotated, Any, Literal
-
-from pydantic import AnyUrl, BeforeValidator, PostgresDsn, computed_field
+from pydantic import PostgresDsn, computed_field
 from pydantic_core import MultiHostUrl
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from src.core.constants import Environment
 
-BASE_DIR = Path(__file__).resolve().parent.parent.parent.parent
+from src.auth.constants import Environment
+
+BASE_DIR = Path(__file__).resolve().parents[3]
 
 
 class Settings(BaseSettings):
@@ -23,7 +21,8 @@ class Settings(BaseSettings):
     DB_USER: str
     DB_PASSWORD: str
     DB_HOST: str
-    DB_PORT: int = 5432
+    DB_PORT: int
+    SQLALCHEMY_DATABASE_URL: str
 
     OPENAI_API_KEY: str
     OPENAI_API_URL: str = "https://api.openai.com/v1"
@@ -37,6 +36,7 @@ class Settings(BaseSettings):
     CORS_HEADERS: list[str] = ["*"]
 
     # Session
+    JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRES: int = 86400
     REFRESH_TOKEN_EXPIRES: int = 30
 
