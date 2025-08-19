@@ -6,8 +6,8 @@ from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from backend.src.config import settings
-from backend.src.auth import router
+from src.core.config import settings
+from src.auth import router
 
 # from src.utils.migartion import run_alembic_migrations
 from starlette.middleware.cors import CORSMiddleware

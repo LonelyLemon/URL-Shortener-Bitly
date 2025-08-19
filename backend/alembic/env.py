@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from sqlalchemy import pool
 
 from backend.src.config import settings
-from backend.src.base_model import Base 
+from backend.src.core.base_model import Base 
 
 SQLALCHEMY_DATABASE_URL = settings.SQLALCHEMY_DATABASE_URL
 # this is the Alembic Config object, which provides

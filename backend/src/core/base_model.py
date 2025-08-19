@@ -4,8 +4,8 @@ from datetime import datetime
 from sqlalchemy import TIMESTAMP, MetaData
 from sqlalchemy.orm import DeclarativeBase, Mapped, declared_attr, mapped_column
 
-from backend.src.auth.constants import DB_NAMING_CONVENTION
-from backend.src.auth.utils import time_now
+from src.auth.constants import DB_NAMING_CONVENTION
+from src.auth.utils import time_now
 
 metadata = MetaData(naming_convention=DB_NAMING_CONVENTION)
 

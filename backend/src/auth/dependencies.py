@@ -3,10 +3,10 @@ from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
-from backend.src.database import SessionDep
-from backend.src.auth.services import decode_token  
-from backend.src.auth.models import User
-from backend.src.exceptions import InvalidUser, InvalidToken
+from src.core.database import SessionDep
+from src.auth.services import decode_token  
+from src.auth.models import User
+from src.core.exceptions import InvalidUser, InvalidToken
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/login")
 
