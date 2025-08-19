@@ -5,7 +5,7 @@ from sqlalchemy.future import select
 
 from src.core.database import SessionDep
 from src.auth.services import decode_token  
-from src.auth.models import User
+from src.users.models import User
 from src.core.exceptions import InvalidUser, InvalidToken
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
@@ -16,10 +16,10 @@ async def get_current_user(db: SessionDep,
     payload = decode_token(token)
     if not payload:
         raise InvalidToken()
-    user_id = payload.get("sub")
-    if not user_id:
+    email = payload.get("sub")
+    if not email:
         raise InvalidToken()
-    result = await db.execute(select(User).where(User.email == user_id))
+    result = await db.execute(select(User).where(User.email == email))
     user = result.scalar_one_or_none()
     if not user:
         raise InvalidUser()

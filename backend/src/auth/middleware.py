@@ -3,13 +3,12 @@ from fastapi import Request
 from jose import JWTError
 
 from src.auth.services import decode_token
-from src.auth.models import User
 from src.core.database import SessionLocal
 from src.core.exceptions import CredentialException
 
 class AuthMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request, call_next):
-        public_paths = ["/register", "/auth/login", "/auth/refresh", "/openapi.json", "/docs", "/redoc", "/auth/forget-password", "/auth/reset-password"]
+        public_paths = ["/users/register", "/auth/login", "/auth/refresh", "/openapi.json", "/docs", "/redoc", "/users/forget-password", "/users/reset-password"]
         if request.url.path in public_paths:
             return await call_next(request)
         
