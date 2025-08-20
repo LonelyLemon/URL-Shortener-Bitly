@@ -3,7 +3,7 @@ from pydantic import PostgresDsn, computed_field
 from pydantic_core import MultiHostUrl
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from src.auth.constants import Environment
+from src.core.constants import Environment
 
 BASE_DIR = Path(__file__).resolve().parents[3]
 

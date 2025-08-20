@@ -4,7 +4,7 @@ from sqlalchemy import MetaData
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from src.core.config import settings
-from src.auth.constants import DB_NAMING_CONVENTION
+from src.core.constants import DB_NAMING_CONVENTION
 
 DATABASE_URL = str(settings.ASYNC_DATABASE_URI)
 
