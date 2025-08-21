@@ -23,6 +23,7 @@ def create_access_token(data: dict) -> str:
     jwt_token_encoded = jwt.encode(to_encode, settings.APP_KEY, algorithm=settings.JWT_ALGORITHM)
     return jwt_token_encoded
 
+
 def create_refresh_token(data:dict) -> str:
     to_encode = data.copy()
     expire = datetime.now(timezone.utc) + timedelta(seconds=settings.REFRESH_TOKEN_EXPIRES)
@@ -35,4 +36,20 @@ def decode_token(token:str) -> dict:
         payload = jwt.decode(token, settings.APP_KEY, algorithms=[settings.JWT_ALGORITHM])
         return payload
     except JWTError:
-        return CredentialException()
+        raise CredentialException()
+
+### Forget Password ###
+
+def create_reset_token(email:str) -> str:
+    expire = datetime.now(timezone.utc) + timedelta(minutes=5)
+    to_encode = {"sub": email, "exp": expire, "type": "reset"}
+    return jwt.encode(to_encode, settings.APP_KEY, algorithm=settings.JWT_ALGORITHM)
+
+def verify_reset_token(token:str) -> str:
+    try:
+        payload = jwt.decode(token, settings.APP_KEY, algorithms=[settings.JWT_ALGORITHM])
+        if payload.get("type") != "reset":
+            raise CredentialException()
+        return payload.get("sub")
+    except JWTError:
+        raise CredentialException()

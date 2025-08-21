@@ -21,6 +21,9 @@ class InvalidPassword(HTTPException):
             detail="Invalid Password !"
         )
 
+class InvalidPasswordMatch(InvalidPassword):
+    detail="Passwords do not match !"
+
 class InvalidToken(HTTPException):
     def __init__(self):
         super().__init__(

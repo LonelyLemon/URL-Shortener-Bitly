@@ -1,12 +1,16 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Body, BackgroundTasks
 from sqlalchemy.future import select
+from arq import create_pool
+from arq.connections import RedisSettings
 
 from src.users.schemas import UserCreate, UserResponse, UserUpdate
 from src.core.database import SessionDep
-from src.core.exceptions import ExistedUserCheck
+from src.core.exceptions import ExistedUserCheck, InvalidUser, InvalidPasswordMatch
+from src.core import arq_worker
 from src.users.models import User
-from src.auth.services import get_password_hash
+from src.auth.services import get_password_hash, verify_reset_token, create_reset_token
 from src.auth.dependencies import get_current_user
+from src.auth.send_mail import send_reset_email
 
 user_route = APIRouter(
     tags=["User"],
@@ -60,3 +64,43 @@ async def update_user(db: SessionDep,
     return curr_user
 
 #       END USER ROUTE
+
+#---------------------------------------------------------------#
+
+#       FORGET PASSWORD ROUTE      #
+
+@user_route.post('/forget-password')
+async def forget_password(db: SessionDep,email: str = Body(...),):
+    result = await db.execute(select(User).where(User.email == email))
+    user = result.scalar_one_or_none()
+    if not user:
+        raise InvalidUser()
+    reset_token = create_reset_token(user.email)
+    redis = await create_pool(RedisSettings(host="127.0.0.1", port=6379))
+    await redis.enqueue_job("send_reset_email", user.email, reset_token)
+    
+    return {"msg": "Reset email sent"}
+
+@user_route.post('/reset-password') 
+async def reset_password(db: SessionDep, 
+                         token:str = Body(...), 
+                         new_password: str = Body(...),
+                         confirm_password: str = Body(...)):
+    if new_password != confirm_password:
+        raise InvalidPasswordMatch()
+
+    email = verify_reset_token(token)
+
+    result = await db.execute(select(User).where(User.email == email))
+    user = result.scalar_one_or_none()
+    if not user:
+        raise InvalidUser()
+    
+    user.hashed_password = get_password_hash(new_password)
+    db.add(user)
+    await db.commit()
+    await db.refresh(user)
+
+#       END FORGET PASSWORD ROUTE      #
+
+#---------------------------------------------------------------#
