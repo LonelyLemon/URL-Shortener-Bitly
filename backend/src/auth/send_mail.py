@@ -2,8 +2,9 @@ import smtplib
 from pathlib import Path
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
-from fastapi import BackgroundTasks
+# from fastapi import BackgroundTasks
 from pydantic_settings import BaseSettings
+import asyncio
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent 
 ROOT_DIR = BASE_DIR.parent   
@@ -45,7 +46,7 @@ def _send_email(to_email: str, subject: str, body: str):
         raise RuntimeError(f"Failed to send email: {str(e)}")
 
 
-def send_reset_email(background_tasks: BackgroundTasks, to_email: str, reset_token: str):
+async def send_reset_email(ctx, to_email: str, reset_token: str):
     subject = "Password Reset Request"
     reset_link = f"{mail_settings.FRONTEND_URL}/auth/reset-password?token={reset_token}"
 
@@ -57,7 +58,8 @@ def send_reset_email(background_tasks: BackgroundTasks, to_email: str, reset_tok
     <br>
     <p>If you did not request this, please ignore.</p>
     """
-
-    # chạy background task
-    background_tasks.add_task(_send_email, to_email, subject, body)
-
+    return _send_email(to_email, subject, body)
+    # # chạy background task
+    # background_tasks.add_task(_send_email, to_email, subject, body)
+    # loop = asyncio.get_event_loop()
+    # await loop.run_in_executor(None, _send_email, to_email, subject, body)
