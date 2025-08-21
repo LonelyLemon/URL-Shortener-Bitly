@@ -56,5 +56,3 @@ async def refresh_token(refresh_token: str):
         "token_type": "bearer"
     }
 #       END REFRESH TOKEN ROUTE      #
-
-#---------------------------------------------------------------#
