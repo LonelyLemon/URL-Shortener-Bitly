@@ -62,12 +62,6 @@ def upgrade() -> None:
             sa.ForeignKey('conversations.id', name=op.f('messages_conversation_id_fkey')), # Khóa ngoại tới bảng conversations
             nullable=False
         ),
-        sa.Column(
-            "user_id", 
-            postgresql.UUID(as_uuid=True), # Khóa ngoại user_id cũng là UUID
-            sa.ForeignKey('users.id', name=op.f('massage_user_id_fkey')), # Khóa ngoại tới bảng users
-            nullable=False
-        ),
         sa.Column("sender_type", sa.String(length=50), nullable=False), # 'user' or 'ai'
         sa.Column("content_text", sa.Text(), nullable=True), # Có thể là TEXT để chứa nội dung dài
         # sa.Column("file_url", sa.String(length=255), nullable=True),

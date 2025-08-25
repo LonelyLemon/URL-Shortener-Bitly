@@ -18,7 +18,7 @@ class Conversation(Base):
 class Message(Base):
     __tablename__ = "messages"
     sender_type: Mapped[str] = mapped_column(String(50), nullable=False)
-    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    # user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
     conversation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("conversations.id"), nullable=False)
     
     content_text: Mapped[str] = mapped_column(String, nullable=True)
