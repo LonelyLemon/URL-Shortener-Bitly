@@ -14,7 +14,6 @@ const ResetPassword: React.FC = () => {
 
   const navigate = useNavigate();
 
-  // If there is no token in URL, block the page
   useEffect(() => {
     if (!token) setError("Invalid or missing reset token.");
   }, [token]);
@@ -38,9 +37,8 @@ const ResetPassword: React.FC = () => {
 
     try {
       setStatus("loading");
-      await resetPassword({ token, newPassword: newPwd, confirmPassword: confirmPwd });
+      await resetPassword({ token, new_password: newPwd, confirm_password: confirmPwd });
       setStatus("success");
-      // small pause then go to login
       setTimeout(() => navigate("/login"), 1200);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (err: any) {

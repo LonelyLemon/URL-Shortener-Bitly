@@ -70,8 +70,8 @@ async def update_user(db: SessionDep,
 #       FORGET PASSWORD ROUTE      #
 
 @user_route.post('/forget-password')
-async def forget_password(db: SessionDep, 
-                          payload: ForgotPasswordRequest    ):
+async def forget_password(db: SessionDep,
+                          payload: ForgotPasswordRequest):
     result = await db.execute(select(User).where(User.email == payload.email))
     user = result.scalar_one_or_none()
     if not user:
