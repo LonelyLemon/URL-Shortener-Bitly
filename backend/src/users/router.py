@@ -3,7 +3,7 @@ from sqlalchemy.future import select
 from arq import create_pool
 from arq.connections import RedisSettings
 
-from src.users.schemas import UserCreate, UserResponse, UserUpdate
+from src.users.schemas import UserCreate, UserResponse, UserUpdate, ForgotPasswordRequest
 from src.core.database import SessionDep
 from src.core.exceptions import ExistedUserCheck, InvalidUser, InvalidPasswordMatch
 from src.core import arq_worker
@@ -70,8 +70,9 @@ async def update_user(db: SessionDep,
 #       FORGET PASSWORD ROUTE      #
 
 @user_route.post('/forget-password')
-async def forget_password(db: SessionDep,email: str = Body(...),):
-    result = await db.execute(select(User).where(User.email == email))
+async def forget_password(db: SessionDep, 
+                          payload: ForgotPasswordRequest    ):
+    result = await db.execute(select(User).where(User.email == payload.email))
     user = result.scalar_one_or_none()
     if not user:
         raise InvalidUser()
@@ -83,7 +84,7 @@ async def forget_password(db: SessionDep,email: str = Body(...),):
 
 @user_route.post('/reset-password') 
 async def reset_password(db: SessionDep, 
-                         token:str = Body(...), 
+                         token: str = Body(...), 
                          new_password: str = Body(...),
                          confirm_password: str = Body(...)):
     if new_password != confirm_password:
