@@ -48,7 +48,7 @@ def _send_email(to_email: str, subject: str, body: str):
 
 async def send_reset_email(ctx, to_email: str, reset_token: str):
     subject = "Password Reset Request"
-    reset_link = f"{mail_settings.FRONTEND_URL}/auth/reset-password?token={reset_token}"
+    reset_link = f"{mail_settings.FRONTEND_URL}/reset-password?token={reset_token}"
 
     body = f"""
     <h2>Reset Your Password</h2>
