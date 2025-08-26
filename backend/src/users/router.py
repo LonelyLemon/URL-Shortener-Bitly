@@ -1,9 +1,12 @@
 from fastapi import APIRouter, Depends, Body, BackgroundTasks
 from sqlalchemy.future import select
+from arq import create_pool
+from arq.connections import RedisSettings
 
-from src.users.schemas import UserCreate, UserResponse, UserUpdate
+from src.users.schemas import UserCreate, UserResponse, UserUpdate, ForgotPasswordRequest
 from src.core.database import SessionDep
 from src.core.exceptions import ExistedUserCheck, InvalidUser, InvalidPasswordMatch
+from src.core import arq_worker
 from src.users.models import User
 from src.auth.services import get_password_hash, verify_reset_token, create_reset_token
 from src.auth.dependencies import get_current_user
@@ -67,18 +70,21 @@ async def update_user(db: SessionDep,
 #       FORGET PASSWORD ROUTE      #
 
 @user_route.post('/forget-password')
-async def forget_password(db: SessionDep, background_tasks: BackgroundTasks ,email: str = Body(...),):
-    result = await db.execute(select(User).where(User.email == email))
+async def forget_password(db: SessionDep,
+                          payload: ForgotPasswordRequest):
+    result = await db.execute(select(User).where(User.email == payload.email))
     user = result.scalar_one_or_none()
     if not user:
         raise InvalidUser()
     reset_token = create_reset_token(user.email)
-    send_reset_email(background_tasks, user.email, reset_token)
+    redis = await create_pool(RedisSettings(host="127.0.0.1", port=6379))
+    await redis.enqueue_job("send_reset_email", user.email, reset_token)
+    
     return {"msg": "Reset email sent"}
 
 @user_route.post('/reset-password') 
 async def reset_password(db: SessionDep, 
-                         token:str = Body(...), 
+                         token: str = Body(...), 
                          new_password: str = Body(...),
                          confirm_password: str = Body(...)):
     if new_password != confirm_password:

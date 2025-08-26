@@ -58,7 +58,3 @@ async def refresh_token(refresh_token: str):
 #       END REFRESH TOKEN ROUTE      #
 
 #---------------------------------------------------------------#
-
-
-
-

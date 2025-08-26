@@ -25,13 +25,6 @@ async def lifespan(_app: fastapi.FastAPI):
 
 app = fastapi.FastAPI(lifespan=lifespan)
 
-@app.exception_handler(RequestValidationError)
-async def validation_exception_handler(request: Request, exc: RequestValidationError):
-    return JSONResponse(
-        status_code=400,
-        content={"msg": exc.errors()[0]["msg"]},
-    )
-    
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
@@ -40,7 +33,16 @@ app.add_middleware(
     allow_methods=("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"),
     allow_headers=settings.CORS_HEADERS,
 )
+
 app.add_middleware(AuthMiddleware)
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    return JSONResponse(
+        status_code=400,
+        content={"msg": exc.errors()[0]["msg"]},
+    )
+
 
 app.include_router(auth_route)
 app.include_router(user_route)

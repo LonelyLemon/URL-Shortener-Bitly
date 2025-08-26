@@ -1,30 +1,46 @@
+from typing import Tuple
 from starlette.middleware.base import BaseHTTPMiddleware
 from fastapi import Request
 from jose import JWTError
 
 from src.auth.services import decode_token
-from src.core.database import SessionLocal
 from src.core.exceptions import CredentialException
 
 class AuthMiddleware(BaseHTTPMiddleware):
-    async def dispatch(self, request, call_next):
-        public_paths = ["/users/register", "/auth/login", "/auth/refresh", "/openapi.json", "/docs", "/redoc", "/users/forget-password", "/users/reset-password"]
-        if request.url.path in public_paths:
+    def __init__(self, app):
+        super().__init__(app)
+        self.public_paths = {
+            "/users/register",
+            "/auth/login",
+            "/auth/refresh",
+            "/users/forget-password",
+            "/users/reset-password",
+            "/openapi.json",
+        }
+        self.public_prefixes: Tuple[str, ...] = ("/docs", "/redoc")
+    
+    async def dispatch(self, request: Request, call_next):
+        if request.method == "OPTIONS":
             return await call_next(request)
-        
-        auth_header = request.headers.get("Authorization")
-        if not auth_header or not auth_header.startswith("Bearer "):
+        path = request.url.path.rstrip("/") or "/"
+
+        if (path in self.public_paths) or any(path.startswith(p) for p in self.public_prefixes):
+            return await call_next(request)
+        auth_header = request.headers.get("Authorization", "")
+
+        if not auth_header.startswith("Bearer "):
             raise CredentialException()
-        token = auth_header.split(" ")[1]
+
+        token = auth_header.split(" ", 1)[1].strip()
+        
         try:
             payload = decode_token(token)
-            email: str = payload.get("sub")
-            if email is None:
+            email: str | None = payload.get("sub")
+            token_type: str | None = payload.get("type")
+            if not email or token_type != "access":
                 raise CredentialException()
         except JWTError:
             raise CredentialException()
-        
-        request.state.user = payload
 
-        response = await call_next(request)
-        return response
+        request.state.user = payload
+        return await call_next(request)
