@@ -125,7 +125,7 @@ async def resend_verification(db: SessionDep,
         db.add(user)
         await db.commit()
 
-    verification_link = f"{mail_settings.FRONTEND_URL}/verify-email?token={token}"
+    verification_link = f"{mail_settings.FRONTEND_URL}/users/verify-email?token={token}"
     await redis.enqueue_job("send_verification_email", user.email, verification_link)
 
     return {"message": "Verification email resent"}

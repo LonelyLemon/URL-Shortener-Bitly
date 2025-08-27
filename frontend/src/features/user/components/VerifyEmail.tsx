@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 
 import { verifyEmail, resendVerification } from "../api/userApi";
@@ -8,8 +8,13 @@ const VerifyEmail: React.FC = () => {
     const [msg, setMsg] = useState("Verifying...");
     const [error, setError] = useState(false);
     const navigate = useNavigate();
+    
+    const didRun = useRef(false);
 
     useEffect(() => {
+        if (didRun.current) return;
+        didRun.current = true;
+
         const token = params.get("token");
         if (!token) {
             setMsg("Missing token");
@@ -22,6 +27,7 @@ const VerifyEmail: React.FC = () => {
             setMsg("Invalid or expired link. You can resend the verification email.");
             setError(true);
         });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     return (
