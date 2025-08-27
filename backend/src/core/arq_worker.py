@@ -1,10 +1,14 @@
 from arq import cron
 from arq.connections import RedisSettings
-from src.auth.send_mail import send_reset_email
+from src.auth.send_mail import send_reset_email, send_login_otp_email, send_verification_email
 
 
 class WorkerSettings:
-    functions = [send_reset_email]
+    functions = [
+        send_reset_email,
+        send_verification_email,
+        send_login_otp_email
+    ]
 
     redis_settings = RedisSettings(
         host="127.0.0.1",

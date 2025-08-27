@@ -7,6 +7,7 @@ import Login from '../features/auth/components/Login';
 import Signup from '../features/user/components/SignUp';
 import AccountManagement from '../features/user/components/AccountManagement';
 import ResetPassword from '../features/auth/components/ResetPassword';
+import VerifyEmail from '../features/user/components/VerifyEmail';
 
 function App() {
     return (
@@ -16,6 +17,7 @@ function App() {
                 <Route path="/" element={<Home />} />
                 <Route path="/login" element={<Login />} />
                 <Route path="/signup" element={<Signup />} />
+                <Route path="/verify-email" element={<VerifyEmail />} />
                 <Route 
                     path="/account"
                     element={

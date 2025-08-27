@@ -12,7 +12,10 @@ class AuthMiddleware(BaseHTTPMiddleware):
         self.public_paths = {
             "/users/register",
             "/auth/login",
+            "/auth/login-verify",
             "/auth/refresh",
+            "/users/verify-email",
+            "/users/resend-verification",
             "/users/forget-password",
             "/users/reset-password",
             "/openapi.json",

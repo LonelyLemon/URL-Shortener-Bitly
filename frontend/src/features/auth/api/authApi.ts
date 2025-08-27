@@ -1,6 +1,6 @@
 import axios from "axios";
 
-import type { AuthResponse, LoginCredentials } from "../types/authTypes";
+import type { LoginCredentials, LoginVerify } from "../types/authTypes";
 
 export const api = axios.create ({
     baseURL: import.meta.env.VITE_API_BASE_URL || "/api",
@@ -36,14 +36,29 @@ api.interceptors.request.use(async (config) => {
     return config;
 });
 
-export const login = async (credentials: LoginCredentials) => {
+export const login = async (payload: LoginCredentials): Promise<{ otp_required: boolean; user_id: string}> => {
     const formData = new URLSearchParams();
-    formData.append('username', credentials.email);
-    formData.append('password', credentials.password);
-    const response = await api.post<AuthResponse>('/auth/login', formData, {
+    formData.set('username', payload.email.trim().toLowerCase());
+    formData.set('password', payload.password);
+    const response = await api.post('/auth/login', formData, {
         headers: {
             'Content-Type': 'application/x-www-form-urlencoded',
-        }
-    })
+        },
+    });
     return response.data;
 };
+
+export const loginVerify = async (payload: LoginVerify): Promise<{ access_token: string; refresh_token: string; token_type: "bearer" }> => {
+  const response = await api.post("/auth/login-verify", payload);
+  return response.data;
+}
+
+export const refreshAccess = async (refresh_token: string): Promise<{ access_token: string; token_type: string}> => {
+  const response = await fetch("/auth/refresh", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ refresh_token }),
+  });
+  if (!response.ok) throw new Error("Refresh failed");
+  return response.json();
+}

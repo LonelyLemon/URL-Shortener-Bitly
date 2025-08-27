@@ -43,7 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const logout = async () => {
         try {
             if (refreshToken) {
-                await fetch('/logout', {
+                await fetch('/auth/logout', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -72,7 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             return;
         }
         try {
-            const response = await fetch('/refresh', {
+            const response = await fetch('/auth/refresh', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ refresh_token: refreshToken }),

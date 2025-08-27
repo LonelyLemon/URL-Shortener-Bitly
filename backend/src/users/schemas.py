@@ -15,6 +15,7 @@ class UserResponse(BaseModel):
     id: uuid.UUID
     username: str
     email: EmailStr
+    is_email_verified: bool
     
     class Config:
         from_attributes = True
