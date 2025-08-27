@@ -22,7 +22,7 @@ export const requestPasswordReset = async (email: string): Promise<void> => {
   return response.data;
 }
 
-export const resetPassword = async (payload: {token: string, newPassword: string, confirmPassword: string}): Promise<void> => {
+export const resetPassword = async (payload: {token: string, new_password: string, confirm_password: string}): Promise<void> => {
   const response = await api.post('/users/reset-password', payload);
   return response.data;
 }

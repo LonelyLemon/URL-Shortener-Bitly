@@ -1,4 +1,3 @@
-// frontend/src/app/Home.tsx
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useChat } from '../features/chat/components/ChatProvider'; // Import useChat to check chat readiness
