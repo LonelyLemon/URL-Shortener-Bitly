@@ -1,0 +1,252 @@
+import React, {
+  createContext,
+  useState,
+  useEffect,
+  useContext,
+  useCallback,
+  useRef,
+} from 'react';
+import type { ReactNode } from 'react';
+
+import type {
+  Conversation,
+  Message,
+  ConversationCreatePayload,
+  CompletionRequestPayload,
+} from '../types/chatTypes';
+
+import {
+  getConversations,
+  createConversation as apiCreateConversation,
+  renameConversation as apiRenameConversation,
+  deleteConversation as apiDeleteConversation,
+  getMessagesByConversationId,
+  streamChatCompletion,
+} from '../api/chatAPI';
+
+import { useAuth } from '../../auth/hooks/useAuth';
+
+interface ChatContextType {
+  conversations: Conversation[];
+  selectedConversationId: string | null;
+  messages: Message[];
+  loading: boolean;
+  error: string | null;
+  isChatReady: boolean;
+  isStreaming: boolean;
+  streamingContent: string;
+
+  selectConversation: (id: string | null) => void;
+  createConversation: (payload: ConversationCreatePayload) => Promise<Conversation | undefined>;
+  renameConversation: (conversationId: string, newTitle: string) => Promise<Conversation | undefined>;
+  deleteConversation: (conversationId: string) => Promise<void>;
+  sendMessage: (conversationId: string, userInput: string) => Promise<void>;
+}
+
+const ChatContext = createContext<ChatContextType | undefined>(undefined);
+
+export const useChat = () => {
+  const context = useContext(ChatContext);
+  if (context === undefined) {
+    throw new Error('useChat must be used within a ChatProvider');
+  }
+  return context;
+};
+
+export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+  const { user, accessToken, logout } = useAuth();
+  const isAuthenticated = !!user && !!accessToken;
+
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+  const [isStreaming, setIsStreaming] = useState<boolean>(false);
+  const [streamingContent, setStreamingContent] = useState<string>('');
+
+  const isInitialLoadRef = useRef(true);
+
+  const handleApiError = useCallback((err: any) => {
+    console.error("API Error in ChatProvider:", err);
+    let errorMessage = err.message || 'An unknown error occurred.';
+    if (errorMessage.includes('Authentication token not found') || errorMessage.includes('401') || errorMessage.includes('403')) {
+      errorMessage = 'Session expired. Please log in again.';
+      logout();
+    }
+    setError(errorMessage);
+  }, [logout]);
+
+  const fetchConversations = useCallback(async () => {
+    if (!isAuthenticated) return;
+    try {
+      const convs = await getConversations();
+      setConversations(convs);
+      if (isInitialLoadRef.current && convs.length > 0) {
+        setSelectedConversationId(convs[0].id);
+        isInitialLoadRef.current = false;
+      }
+    } catch (err) {
+      handleApiError(err);
+    }
+  }, [isAuthenticated, handleApiError]);
+
+  const fetchMessages = useCallback(async () => {
+    if (!selectedConversationId) {
+      setMessages([]);
+      return;
+    }
+    setLoading(true);
+    try {
+      const fetchedMessages = await getMessagesByConversationId(selectedConversationId);
+      setMessages(fetchedMessages);
+    } catch (err) {
+      handleApiError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedConversationId, handleApiError]);
+
+  useEffect(() => {
+    fetchConversations();
+  }, [fetchConversations]);
+
+  useEffect(() => {
+    fetchMessages();
+  }, [fetchMessages]);
+
+  const selectConversation = useCallback((id: string | null) => {
+    setSelectedConversationId(id);
+    setError(null);
+  }, []);
+
+  const createConversation = useCallback(async (payload: ConversationCreatePayload) => {
+    try {
+      const newConv = await apiCreateConversation(payload);
+      setConversations(prev => [newConv, ...prev]);
+      selectConversation(newConv.id);
+      return newConv;
+    } catch (err) {
+      handleApiError(err);
+    }
+  }, [handleApiError, selectConversation]);
+
+  const renameConversation = useCallback(async (conversationId: string, newTitle: string) => {
+    try {
+      const renamedConv = await apiRenameConversation(conversationId, newTitle);
+      setConversations(prev => prev.map(conv => conv.id === conversationId ? { ...conv, title: renamedConv.title } : conv));
+      return renamedConv;
+    } catch (err) {
+      handleApiError(err);
+    }
+  }, [handleApiError]);
+
+  const deleteConversation = useCallback(async (conversationId: string) => {
+    try {
+      await apiDeleteConversation(conversationId);
+      setConversations(prev => prev.filter(conv => conv.id !== conversationId));
+      if (selectedConversationId === conversationId) {
+        setSelectedConversationId(null);
+        setMessages([]);
+      }
+    } catch (err) {
+      handleApiError(err);
+    }
+  }, [selectedConversationId, handleApiError]);
+
+  const sendMessage = useCallback(async (conversationId: string, userInput: string) => {
+    if (isStreaming) return;
+    setLoading(true);
+    setError(null);
+    setIsStreaming(true);
+
+    const newUserMessage = {
+      id: `temp-${Date.now()}-user`,
+      conversation_id: conversationId,
+      content_text: userInput,
+      sender_type: 'user' as 'user',
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+
+    const newStreamingMessage = {
+      id: `temp-${Date.now()}-ai`,
+      conversation_id: conversationId,
+      content_text: '',
+      sender_type: 'ai' as 'ai',
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+
+    // Add temporary user and AI messages to state for immediate display
+    setMessages(prev => [...prev, newUserMessage, newStreamingMessage]);
+
+    const payload: CompletionRequestPayload = {
+      user_input: userInput,
+    };
+
+    try {
+      await streamChatCompletion(
+        conversationId,
+        payload,
+        (chunk: string) => {
+          // Update streaming content
+          setStreamingContent((prev: string) => prev + chunk);
+        },
+        (error: Error) => {
+          handleApiError(error);
+          setIsStreaming(false);
+          setStreamingContent('');
+          setMessages((prev: Message[]) => prev.filter((msg: Message) => msg.id !== newUserMessage.id && msg.id !== newStreamingMessage.id));
+        },
+        async (): Promise<void> => {
+          // After streaming is complete, fetch the official data from the backend
+          await Promise.all([
+        fetchConversations(),
+        fetchMessages(),
+          ]);
+          setIsStreaming(false);
+          setStreamingContent('');
+        }
+      );
+    } catch (err: any) {
+      handleApiError(err);
+      // Remove temporary messages on error
+      setMessages(prev => prev.filter(msg => msg.id !== newUserMessage.id && msg.id !== newStreamingMessage.id));
+      setIsStreaming(false);
+      setStreamingContent('');
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedConversationId, isStreaming, handleApiError, fetchConversations, fetchMessages]);
+
+  const contextValue: ChatContextType = {
+    conversations,
+    selectedConversationId,
+    messages,
+    loading,
+    error,
+    isChatReady: isAuthenticated && !loading,
+    isStreaming,
+    streamingContent,
+    selectConversation,
+    createConversation,
+    renameConversation,
+    deleteConversation,
+    sendMessage,
+  };
+
+  if (!isAuthenticated && user === undefined) {
+    return (
+      <div className="flex items-center justify-center min-h-screen bg-gray-100 text-gray-800">
+        <p className="text-lg">Checking authentication...</p>
+      </div>
+    );
+  }
+
+  return (
+    <ChatContext.Provider value={contextValue}>
+      {children}
+    </ChatContext.Provider>
+  );
+};

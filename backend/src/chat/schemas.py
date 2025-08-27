@@ -39,6 +39,7 @@ class ConversationResponse(ConversationBase):
         
 class MessageBase(BaseModel):
     content_text: str | None = Field(None, description="Text content of the message")
+    sender_type: str | None = Field(None, description="Type of the sender (user or AI)")
     # file_url: str | None = Field(None, description="URL of the file attached to the message")
     # file_type: str | None = Field(None, description="Type of the file attached to the message")
 

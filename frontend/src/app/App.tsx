@@ -5,6 +5,9 @@ import Navbar from '../components/Navbar';
 import Login from '../features/auth/components/Login';
 import Signup from '../features/user/components/SignUp';
 import AccountManagement from '../features/user/components/AccountManagement';
+import ChatPage from '../features/chat/components/ChatPage'; 
+import { ChatProvider } from '../features/chat/components/ChatProvider'; 
+import Home from './Home';
 
 function App() {
     return (
@@ -20,6 +23,26 @@ function App() {
                             <AccountManagement />
                         </ProtectedRoute>
                     } 
+                />
+                <Route 
+                    path="/chat"
+                    element={
+                        <ProtectedRoute>
+                            <ChatProvider>
+                                <ChatPage />
+                            </ChatProvider>
+                        </ProtectedRoute>
+                    }
+                />
+                <Route 
+                    path="/"
+                    element={
+                        <ProtectedRoute>
+                            <ChatProvider>
+                                <Home />
+                            </ChatProvider>
+                        </ProtectedRoute>
+                    }
                 />
             </Routes>   
         </div>

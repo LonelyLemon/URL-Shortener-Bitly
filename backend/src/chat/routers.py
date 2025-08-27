@@ -23,7 +23,7 @@ chat_router = APIRouter(
 )
 
 
-@chat_router.post("/new", response_model=ConversationResponse, status_code=status.HTTP_201_CREATED)
+@chat_router.post("/createConversation", response_model=ConversationResponse, status_code=status.HTTP_201_CREATED)
 async def create_new_conversation(
     conversation_create: ConversationCreate,
     db: AsyncSession = Depends(get_session),
@@ -108,12 +108,12 @@ async def send_chat_message_and_get_completion(
         content_text=user_input
     )
     db.add(new_user_msg)
-    await db.commit() # Commit the user message immediately
-    await db.refresh(new_user_msg) # Refresh to get any DB-generated values (e.g., created_at)
+    await db.commit() 
+    await db.refresh(new_user_msg) 
 
     # 4. Prepare chat history for the AI service
     ai_chat_history: List[Dict[str, str]] = [
-        {"role": "system", "content": "You are a python tutor AI, you will help user to write python code and explain it."}
+        {"role": "system", "content": "You are a helpful assistant."}
     ]
     for msg in db_messages:
         if msg.content_text:
@@ -195,7 +195,7 @@ async def delete_conversation(
     if not conversation:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="conversation not found or not owned by user")
     
-    await db.execute(Message.__table__.delete().where(Message.conversation_id == Conversation.id))
+    await db.execute(Message.__table__.delete().where(Message.conversation_id == conversation.id))
     
     await db.delete(conversation)
     await db.commit()

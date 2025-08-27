@@ -1,0 +1,56 @@
+export type ChatCompletionMessageBase = {
+  role: 'user' | 'assistant' | 'system'; 
+  content: string;
+};
+
+export type ChatCompletionPayload = {
+  messages: ChatCompletionMessageBase[];
+};
+
+
+export type ConversationBase = {
+  title?: string;
+  status?: string; 
+};
+
+
+export type ConversationCreatePayload = ConversationBase;
+
+
+export type Conversation = ConversationBase & {
+  id: string; 
+  user_id: string; 
+  created_at: string; 
+  updated_at: string; 
+};
+
+
+export type MessageBase = {
+  content_text: string | null; 
+  sender_type: 'user' | 'ai'; 
+  // file_url?: string | null; 
+  // file_type?: string | null; 
+};
+
+
+export type MessageCreatePayload = MessageBase;
+
+
+export type Message = MessageBase & {
+  id: string;
+  conversation_id: string; 
+  created_at: string; 
+  updated_at: string; 
+};
+
+// --- Specific Request Payloads for Frontend ---
+
+
+export type CompletionRequestPayload = {
+  user_input: string;
+};
+
+
+export type RenameConversationPayload = {
+  new_title: string;
+};
