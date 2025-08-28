@@ -1,6 +1,5 @@
 from fastapi import Depends
-from fastapi.security import OAuth2PasswordBearer
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.future import select
 
 from src.core.database import SessionDep
@@ -8,19 +7,27 @@ from src.auth.services import decode_token
 from src.users.models import User
 from src.core.exceptions import InvalidUser, InvalidToken
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
+bearer_scheme = HTTPBearer(auto_error=False)
 
 async def get_current_user(db: SessionDep, 
-                           token:str = Depends(oauth2_scheme)) -> User:
+                           cred: HTTPAuthorizationCredentials = Depends(bearer_scheme)):
+
+    if not cred or cred.scheme.lower() != "bearer":
+        raise InvalidToken()
+    
+    token = cred.credentials
 
     payload = decode_token(token)
-    if not payload:
+    if not payload or payload.get("type") != "access":
         raise InvalidToken()
+    
     email = payload.get("sub")
     if not email:
         raise InvalidToken()
-    result = await db.execute(select(User).where(User.email == email))
+    
+    result = await db.execute(select(User).where(User.email == email.lower()))
     user = result.scalar_one_or_none()
     if not user:
         raise InvalidUser()
+    
     return user

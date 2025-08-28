@@ -23,7 +23,8 @@ const Signup: React.FC = () => {
             return;
         }
         try {
-            await signup({ username, email, password })
+            await signup({ username, email: email.trim().toLowerCase(), password })
+            alert("Account Created. Please check your email for a verification link (This link will expire in 24 hours).");
             navigate('/login');
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } catch (err : any) {

@@ -1,16 +1,19 @@
+import uuid
+
 from fastapi import APIRouter, Depends, Body, BackgroundTasks
 from sqlalchemy.future import select
 from arq import create_pool
 from arq.connections import RedisSettings
+from datetime import datetime, timezone
 
 from src.users.schemas import UserCreate, UserResponse, UserUpdate, ForgotPasswordRequest
 from src.core.database import SessionDep
-from src.core.exceptions import ExistedUserCheck, InvalidUser, InvalidPasswordMatch
+from src.core.exceptions import ExistedUserCheck, InvalidUser, InvalidPasswordMatch, EmailVerificationExpired, TooManyVerificationResend
 from src.core import arq_worker
 from src.users.models import User
 from src.auth.services import get_password_hash, verify_reset_token, create_reset_token
 from src.auth.dependencies import get_current_user
-from src.auth.send_mail import send_reset_email
+from src.auth.send_mail import mail_settings
 
 user_route = APIRouter(
     tags=["User"],
@@ -21,23 +24,113 @@ user_route = APIRouter(
 
 @user_route.post('/register', response_model=UserResponse)
 async def register(user: UserCreate, 
-                   db: SessionDep): 
-    result = await db.execute(select(User).where(user.email == User.email))
+                   db: SessionDep):
+    email_norm = user.email.strip().lower()
+    result = await db.execute(select(User).where(User.email == email_norm))
     existed_user = result.scalar_one_or_none()
     if existed_user:
-        raise ExistedUserCheck()
+        if getattr(existed_user, "is_email_verified", False):
+            raise ExistedUserCheck()
+        redis = await create_pool(RedisSettings(host="127.0.0.1", port=6379))
+        throttle_key = f"verify_resend_throttle:{existed_user.id}"
+        if not await redis.get(throttle_key):
+            await redis.setex(throttle_key, 60, "1")
+            token = str(uuid.uuid4())
+            await redis.setex(f"verify:{token}", 24 * 3600, str(existed_user.id))
+            if hasattr(existed_user, "email_verification_sent_at"):
+                existed_user.email_verification_sent_at = datetime.now(timezone.utc)
+                db.add(existed_user)
+                await db.commit()
+            verification_link = f"{mail_settings.FRONTEND_URL}/verify-email?token={token}"
+            await redis.enqueue_job("send_verification_email", existed_user.email, verification_link)
     hashed_pw = get_password_hash(user.password)
     new_user = User(
         username = user.username,
-        email = user.email,
-        hashed_password = hashed_pw
+        email = email_norm,
+        hashed_password = hashed_pw,
+        is_email_verified=False,
+        email_verification_sent_at=datetime.now(timezone.utc)
     )
     db.add(new_user)
     await db.commit()
     await db.refresh(new_user)
+
+    redis = await create_pool(RedisSettings(host="127.0.0.1", port=6379))
+    token = str(uuid.uuid4())
+    await redis.setex(f"verify:{token}", 24 * 3600, str(new_user.id))
+
+    verification_link = f"{mail_settings.FRONTEND_URL}/verify-email?token={token}"
+    await redis.enqueue_job("send_verification_email", new_user.email, verification_link)
+
     return new_user
 
 #       END REGISTER ROUTE      #
+
+#---------------------------------------------------------------#
+
+#       VERIFY USER ROUTE      #
+
+@user_route.get('/verify-email')
+async def verify_email(db: SessionDep, token: str):
+    redis = await create_pool(RedisSettings(host="127.0.0.1", port=6379))
+
+    user_id = await redis.get(f"verify:{token}")
+    if not user_id:
+        raise EmailVerificationExpired()
+    
+    user_id_str = user_id.decode()
+    try:
+        user_uuid = uuid.UUID(user_id_str)
+    except ValueError:
+        raise EmailVerificationExpired()
+    
+    await redis.delete(f"verify:{token}")
+
+    result = await db.execute(select(User).where(User.id == user_uuid))
+    user = result.scalar_one_or_none()
+    if not user:
+        raise InvalidUser()
+    
+    if not user.is_email_verified:
+        user.is_email_verified = True
+        db.add(user)
+        await db.commit()
+        await db.refresh(user)
+
+    return {"message": "Email verified successfully"}
+
+@user_route.post('/resend-verification')
+async def resend_verification(db: SessionDep, 
+                              email: str = Body(..., embed=True)):
+    email_norm = email.strip().lower()
+    result = await db.execute(select(User).where(User.email == email_norm))
+    user = result.scalar_one_or_none()
+    if not user:
+        raise InvalidUser()
+    if getattr(user, "is_email_verified", False):
+        return {"message": "Email already verified"}
+
+    redis = await create_pool(RedisSettings(host="127.0.0.1", port=6379))
+
+    throttle_key = f"verify_resend_throttle:{user.id}"
+    if await redis.get(throttle_key):
+        raise TooManyVerificationResend()
+    await redis.setex(throttle_key, 60, "1")
+
+    token = str(uuid.uuid4())
+    await redis.setex(f"verify:{token}", 24 * 3600, str(user.id))
+
+    if hasattr(user, "email_verification_sent_at"):
+        user.email_verification_sent_at = datetime.now(timezone.utc)
+        db.add(user)
+        await db.commit()
+
+    verification_link = f"{mail_settings.FRONTEND_URL}/users/verify-email?token={token}"
+    await redis.enqueue_job("send_verification_email", user.email, verification_link)
+
+    return {"message": "Verification email resent"}
+
+#       END VERIFY USER ROUTE      #
 
 #---------------------------------------------------------------#
 

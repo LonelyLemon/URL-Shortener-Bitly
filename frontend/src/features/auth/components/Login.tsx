@@ -2,12 +2,16 @@ import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { useAuth } from "../hooks/useAuth";
-import { login } from "../api/authApi";
+import { login, loginVerify } from "../api/authApi";
 import { getUser, requestPasswordReset } from "../../user/api/userApi";
 
 const Login: React.FC = () => {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
+
+    const [otpOpen, setOtpOpen] = useState(false);
+    const [userId, setUserId] = useState("");
+    const [otp, setOtp] = useState("");
     const [error, setError] = useState('');
 
     const [resetOpen, setResetOpen] = useState(false);
@@ -22,22 +26,39 @@ const Login: React.FC = () => {
         e.preventDefault();
         setError('');
         try {
-            const data = await login({ email, password });
-            authLogin(data.access_token, data.refresh_token, { 
-                user_id: '', 
-                email, 
-                username: '',
+            const data = await login({ email: email.trim().toLowerCase(), password });
+            if (data.otp_required && data.user_id) {
+                setUserId(data.user_id);
+                setOtpOpen(true);
+            } else {
+                setError("Unexpected login response. Please try again.")
+            }
+        } catch {
+            setError('Invalid email or password !');
+        }
+    };
+
+    const handleVerify = async (e: FormEvent) => {
+        e.preventDefault();
+        setError("");
+        try {
+            const tokens = await loginVerify({ user_id: userId, code: otp.trim() });
+            authLogin(tokens.access_token, tokens.refresh_token, { 
+                user_id: "", 
+                email: email.trim().toLowerCase(), 
+                username: "",
             });
+
             const userData = await getUser();
-            authLogin(data.access_token, data.refresh_token, { 
-                user_id: userData.user_id, 
-                email: userData.email, 
+            authLogin(tokens.access_token, tokens.refresh_token, {
+                user_id: userData.user_id,
+                email: userData.email,
                 username: userData.username,
             });
-            navigate('/');
+            navigate("/");
         } catch (err) {
-            console.log('Authentication Error: ', err)
-            setError('Invalid email or password !');
+            console.log("OTP Verify failed: ", err);
+            setError("Invalid or expired code. Please try again.");
         }
     };
 
@@ -94,6 +115,30 @@ const Login: React.FC = () => {
                     </button>
                 </div>
             </form>
+            {otpOpen && (
+                <form onSubmit={handleVerify} className="mt-6 border-t pt-4">
+                    <h3 className="font-semibold mb-2">Enter the 6-digit code that was sent to your email</h3>
+                    <div className="flex-gap-2">
+                        <input 
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={6}
+                            value={otp}
+                            onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                            className="w-40 p-2 border rounded tracking-widest text-center text-lg"
+                            placeholder="••••••"
+                        />
+                        <button
+                            type="submit"
+                            className="flex-1 bg-green-600 text-white p-2 rounded hover:bg-green-700 disabled:opacity-60"
+                            disabled={otp.length !== 6}
+                        >
+                            Verify
+                        </button>
+                    </div>
+                    <p className="text-xs text-gray-500 mt-2">The code will expire in 5 minutes</p>
+                </form>
+            )}
             {resetOpen && (
                 <form onSubmit={handleForgotPassword} className="mt-4 border-t pt-4">
                     <label className="block mb-1 text-sm">Reset email</label>
