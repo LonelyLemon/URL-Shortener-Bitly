@@ -1,7 +1,11 @@
 import React, { useState } from 'react';
+
 import type { Conversation } from '../types/chatTypes'; 
+import SearchBar from './SearchBar';
+import SearchResults from './SearchResult';
 // Update the import path if ChatProvider is in a different location or has a different filename
 import { useChat } from './ChatProvider'; 
+
 
 interface ConversationListProps {
   conversations: Conversation[];
@@ -49,6 +53,9 @@ const ConversationList: React.FC<ConversationListProps> = ({
   return (
     <div className="w-full md:w-1/4 bg-gray-100 p-4 border-r border-gray-200 flex flex-col rounded-l-lg shadow-md">
       <h4 className="text-lg font-semibold mb-4 text-gray-800">Conversation</h4>
+      
+      <SearchBar />
+      <SearchResults />
       
       {/* New Chat Input */}
       <div className="mb-4 flex gap-2">

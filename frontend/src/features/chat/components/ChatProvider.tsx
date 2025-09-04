@@ -13,6 +13,7 @@ import type {
   Message,
   ConversationCreatePayload,
   CompletionRequestPayload,
+  SearchResponse,
 } from '../types/chatTypes';
 
 import {
@@ -22,6 +23,7 @@ import {
   deleteConversation as apiDeleteConversation,
   getMessagesByConversationId,
   streamChatCompletion,
+  searchChats as apiSearchChats
 } from '../api/chatAPI';
 
 import { useAuth } from '../../auth/hooks/useAuth';
@@ -36,11 +38,18 @@ interface ChatContextType {
   isStreaming: boolean;
   streamingContent: string;
 
+  searchQuery: string;
+  searchLoading: boolean;
+  searchResults: SearchResponse | null;
+
   selectConversation: (id: string | null) => void;
   createConversation: (payload: ConversationCreatePayload) => Promise<Conversation | undefined>;
   renameConversation: (conversationId: string, newTitle: string) => Promise<Conversation | undefined>;
   deleteConversation: (conversationId: string) => Promise<void>;
   sendMessage: (conversationId: string, userInput: string) => Promise<void>;
+
+  runSearch: (query: string) => Promise<void>;
+  clearSearch: () => void;
 }
 
 const ChatContext = createContext<ChatContextType | undefined>(undefined);
@@ -66,6 +75,10 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [isStreaming, setIsStreaming] = useState<boolean>(false);
   const [streamingContent, setStreamingContent] = useState<string>('');
 
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [searchLoading, setSearchLoading] = useState<boolean>(false);
+  const [searchResults, setSearchResults] = useState<SearchResponse | null>(null);
+
   const isInitialLoadRef = useRef(true);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -78,6 +91,37 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
     setError(errorMessage);
   }, [logout]);
+
+  const runSearch = useCallback(async (query: string) => {
+    setSearchQuery(query);
+    const q = query.trim();
+    if (!q) {
+      setSearchResults(null);
+      return;
+    }
+    setSearchLoading(true);
+    try {
+      const results = await apiSearchChats(q, 20, 0);
+      setSearchResults(results);
+    } catch (err) {
+      handleApiError(err);
+      setSearchResults(null);
+    } finally {
+      setSearchLoading(false);
+    }
+  }, [handleApiError]);
+
+  const clearSearch = useCallback(() => {
+    setSearchQuery('');
+    setSearchResults(null);
+    setSearchLoading(false);
+  }, []);
+
+  const selectConversation = useCallback((id: string | null) => {
+    setSelectedConversationId(id);
+    setError(null);
+    clearSearch();
+  }, [clearSearch]);
 
   const fetchConversations = useCallback(async () => {
     if (!isAuthenticated) return;
@@ -116,11 +160,6 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   useEffect(() => {
     fetchMessages();
   }, [fetchMessages]);
-
-  const selectConversation = useCallback((id: string | null) => {
-    setSelectedConversationId(id);
-    setError(null);
-  }, []);
 
   const createConversation = useCallback(async (payload: ConversationCreatePayload) => {
     try {
@@ -235,11 +274,19 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     isChatReady: isAuthenticated && !loading,
     isStreaming,
     streamingContent,
+
+    searchQuery,
+    searchLoading,
+    searchResults,
+
     selectConversation,
     createConversation,
     renameConversation,
     deleteConversation,
     sendMessage,
+
+    runSearch,
+    clearSearch,
   };
 
   if (!isAuthenticated && user === undefined) {

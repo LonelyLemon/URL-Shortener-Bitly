@@ -54,3 +54,20 @@ export type CompletionRequestPayload = {
 export type RenameConversationPayload = {
   new_title: string;
 };
+
+
+/** Search result shapes returned by /chats/search */
+export interface SearchConversationHit {
+  conversation: Conversation;
+  rank: number;
+}
+
+export interface SearchMessageHit {
+  message: Message;
+  rank: number;
+}
+
+export interface SearchResponse {
+  conversations: SearchConversationHit[];
+  messages: SearchMessageHit[];
+}

@@ -1,3 +1,5 @@
+import hashlib, time
+
 from passlib.context import CryptContext
 from jose import jwt, JWTError
 from datetime import datetime, timedelta, timezone
@@ -8,21 +10,19 @@ from src.core.exceptions import CredentialException
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 
-#Password
 def get_password_hash(password: str) -> str:
     return pwd_context.hash(password)
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     return pwd_context.verify(plain_password, hashed_password)
 
-#JWT Token
+
 def create_access_token(data: dict) -> str:
     to_encode = data.copy()
     expire = datetime.now(timezone.utc) + timedelta(seconds=settings.ACCESS_TOKEN_EXPIRES)
     to_encode.update({"exp": expire, "type": "access"})
     jwt_token_encoded = jwt.encode(to_encode, settings.APP_KEY, algorithm=settings.JWT_ALGORITHM)
     return jwt_token_encoded
-
 
 def create_refresh_token(data:dict) -> str:
     to_encode = data.copy()
@@ -38,7 +38,6 @@ def decode_token(token:str) -> dict:
     except JWTError:
         raise CredentialException()
 
-### Forget Password ###
 
 def create_reset_token(email:str) -> str:
     expire = datetime.now(timezone.utc) + timedelta(minutes=5)
@@ -53,3 +52,25 @@ def verify_reset_token(token:str) -> str:
         return payload.get("sub")
     except JWTError:
         raise CredentialException()
+
+
+def _ua_fingerprint(user_agent: str) -> str:
+    return hashlib.sha256(user_agent.encode("utf-8")).hexdigest()
+
+def create_trust_token(user_id: str, user_agent: str) -> str:
+    now = int(time.time())
+    payload = {
+        "sub": user_id,
+        "aud": settings.TRUST_AUD,
+        "iat": now,
+        "exp": now + settings.TRUST_TTL_SEC,
+        "fp": _ua_fingerprint(user_agent),
+    }
+    return jwt.encode(payload, settings.APP_KEY, algorithm=settings.JWT_ALGORITHM)
+
+def verify_trust_token(token: str, user_id: str, user_agent: str) -> bool:
+    try:
+        data = jwt.decode(token, settings.APP_KEY, algorithms=[settings.JWT_ALGORITHM], audience=settings.TRUST_AUD)
+        return data.get("sub") == user_id and data.get("fp") == _ua_fingerprint(user_agent)
+    except Exception:
+        return False

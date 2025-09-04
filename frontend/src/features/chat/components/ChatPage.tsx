@@ -40,10 +40,7 @@ const ChatPage: React.FC = () => {
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      const form = e.currentTarget.form;
-      if (form) {
-        handleSendMessage(e as unknown as React.FormEvent);
-      }
+      e.currentTarget.form?.requestSubmit();
     }
   };
 

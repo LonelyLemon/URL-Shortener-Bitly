@@ -1,20 +1,41 @@
-from datetime import datetime, timezone
 import json
-from fastapi import APIRouter, Request, Form, Response, Depends, status, HTTPException
+import uuid
+import re
+import asyncio
+
+from datetime import datetime, timezone
+from fastapi import (
+    APIRouter, 
+    Request, 
+    Form,
+    Query,
+    Response, 
+    Depends, 
+    status, 
+    HTTPException
+    )
 from fastapi.responses import StreamingResponse
 from typing import Annotated, AsyncGenerator, List, Dict
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
-from sqlalchemy import desc
-import uuid
+from sqlalchemy.sql import func, text
+from sqlalchemy import desc, or_, and_
 
-from src.core.database import get_session
+from src.core.database import SessionDep
+from src.core.exceptions import InvalidConversation, EmptyQueryException
 from src.auth.dependencies import get_current_user
 from src.users.models import User
 
 from src.chat.models import Conversation, Message
 from src.chat.services import get_ai_response_streaming
-from src.chat.schemas import ConversationCreate, MessageCreate, ConversationResponse, MessageResponse, ChatCompletionMessageBase, ChatCompletionPayload
+from src.chat.schemas import (
+    ConversationCreate, 
+    MessageCreate, 
+    ConversationResponse, 
+    MessageResponse, 
+    ChatCompletionMessageBase, 
+    ChatCompletionPayload
+    )
 
 
 chat_router = APIRouter(
@@ -26,7 +47,7 @@ chat_router = APIRouter(
 @chat_router.post("/createConversation", response_model=ConversationResponse, status_code=status.HTTP_201_CREATED)
 async def create_new_conversation(
     conversation_create: ConversationCreate,
-    db: AsyncSession = Depends(get_session),
+    db: SessionDep,
     current_user: User = Depends(get_current_user)
 ):
     new_conversation = Conversation(
@@ -42,7 +63,7 @@ async def create_new_conversation(
 
 @chat_router.get("/", response_model=List[ConversationResponse])
 async def get_conversations(
-    db: AsyncSession = Depends(get_session),
+    db: SessionDep,
     current_user: User = Depends(get_current_user)
 ):
     result = await db.execute(
@@ -55,7 +76,7 @@ async def get_conversations(
 @chat_router.get("/{conversation_id}/messages", response_model=List[MessageResponse])
 async def get_conversation_messages(
     conversation_id: uuid.UUID,
-    db: AsyncSession = Depends(get_session),
+    db: SessionDep,
     current_user: User = Depends(get_current_user)
 ):
     conversation_query = await db.execute(
@@ -64,7 +85,7 @@ async def get_conversation_messages(
     conversation = conversation_query.scalar_one_or_none()
     
     if not conversation:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found")
+        raise InvalidConversation()
     messages_query = await db.execute(
         select(Message).where(Message.conversation_id == conversation_id).order_by(desc(Message.created_at))
     )
@@ -80,7 +101,7 @@ async def get_conversation_messages(
 async def send_chat_message_and_get_completion(
     conversation_id: uuid.UUID,
     user_input: Annotated[str, Form()], # User's message as form data
-    db: AsyncSession = Depends(get_session),
+    db: SessionDep,
     current_user: User = Depends(get_current_user)
 ) -> StreamingResponse:
     # 1. Verify ownership of the conversation
@@ -91,7 +112,7 @@ async def send_chat_message_and_get_completion(
     conversation = conversation_query.scalar_one_or_none()
 
     if not conversation:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found or not owned by user")
+        raise InvalidConversation()
 
     # 2. Load the full chat history from the database for this conversation to provide AI context
     messages_query = await db.execute(
@@ -163,7 +184,7 @@ async def send_chat_message_and_get_completion(
 async def rename_conversation(
     conversation_id: uuid.UUID,
     new_title: Annotated[str, Form()],
-    db: AsyncSession = Depends(get_session),
+    db: SessionDep,
     current_user: User = Depends(get_current_user)
 ):
     conversation_query = await db.execute(
@@ -172,7 +193,7 @@ async def rename_conversation(
     )
     conversation = conversation_query.scalar_one_or_none()
     if not conversation:
-        raise HTTPException(status_code= status.HTTP_404_NOT_FOUND, detail='conversation not found or not owned by user')
+        raise InvalidConversation()
     
     conversation.title = new_title
     conversation.updated_at = datetime.now(timezone.utc)
@@ -185,7 +206,7 @@ async def rename_conversation(
 @chat_router.delete("/{conversation_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_conversation(
     conversation_id: uuid.UUID,
-    db: AsyncSession = Depends(get_session),
+    db: SessionDep,
     current_user: User = Depends(get_current_user)
 ):
     conversation_query = await db.execute(
@@ -193,7 +214,7 @@ async def delete_conversation(
     )
     conversation = conversation_query.scalar_one_or_none()
     if not conversation:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="conversation not found or not owned by user")
+        raise InvalidConversation()
     
     await db.execute(Message.__table__.delete().where(Message.conversation_id == conversation.id))
     
@@ -201,14 +222,49 @@ async def delete_conversation(
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
+@chat_router.get("/search")
+async def search(db: SessionDep,
+                 current_user: User = Depends(get_current_user),
+                 query: str = Query(..., min_length=1, max_length=100),
+                 limit: int = Query(20, ge=1, le=200),
+                 offset: int = Query(0, ge=0)
+                 ):
+    if not query.strip():
+        raise EmptyQueryException()
+    
+    terms = re.findall(r"[A-Za-z0-9_]+", query)
 
+    if not terms:
+        raise EmptyQueryException()
+    
+    tsquery_string = " & ".join(f"{term}:*" for term in terms)
+    tsquery = func.to_tsquery('english', tsquery_string)
 
+    conv_like = or_(*[func.lower(Conversation.title).ilike(f"%{term.lower()}%") for term in terms])
+    msg_like  = or_(*[func.lower(Message.content_text).ilike(f"%{term.lower()}%") for term in terms])
 
+    conv_query = select(Conversation, func.ts_rank(Conversation.search_vector, tsquery).label('rank')
+                        ).where(Conversation.user_id == current_user.id, or_(Conversation.search_vector.op('@@')(tsquery), conv_like)
+                        ).order_by(text('rank DESC')).offset(offset).limit(limit)
+    conv_rows = (await db.execute(conv_query)).all()
+
+    mess_query = select(Message, func.ts_rank(Message.search_vector, tsquery).label('rank')
+                        ).join(Conversation, Conversation.id == Message.conversation_id
+                        ).where(Conversation.user_id == current_user.id, or_(Message.search_vector.op('@@')(tsquery), msg_like)
+                        ).order_by(text('rank DESC')).offset(offset).limit(limit)
+    mess_rows = (await db.execute(mess_query)).all()
+
+    conversations = [
+        {"conversation": ConversationResponse.model_validate(row[0]), "rank": float(row[1] or 0)}
+        for row in conv_rows
+    ]
+
+    messages = [
+        {"message": MessageResponse.model_validate(row[0]), "rank": float(row[1] or 0)}
+        for row in mess_rows
+    ]
     
-    
-    
-    
-    
-    
-    
-    
+    return {
+        "conversations": conversations, 
+        "messages": messages
+    }

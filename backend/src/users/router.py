@@ -6,9 +6,20 @@ from arq import create_pool
 from arq.connections import RedisSettings
 from datetime import datetime, timezone
 
-from src.users.schemas import UserCreate, UserResponse, UserUpdate, ForgotPasswordRequest
+from src.users.schemas import (
+    UserCreate, 
+    UserResponse, 
+    UserUpdate, 
+    ForgotPasswordRequest
+    )
 from src.core.database import SessionDep
-from src.core.exceptions import ExistedUserCheck, InvalidUser, InvalidPasswordMatch, EmailVerificationExpired, TooManyVerificationResend
+from src.core.exceptions import (
+    ExistedUserCheck, 
+    InvalidUser, 
+    InvalidPasswordMatch, 
+    EmailVerificationExpired, 
+    TooManyVerificationResend
+    )
 from src.core import arq_worker
 from src.users.models import User
 from src.auth.services import get_password_hash, verify_reset_token, create_reset_token
