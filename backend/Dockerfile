@@ -23,8 +23,8 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev
 
 # Place executables in the environment at the front of the path
-EXPOSE 9000
+EXPOSE 8000
 # Run the FastAPI application by default
 # Uses `fastapi dev` to enable hot-reloading when the `watch` sync occurs
 # Uses `--host 0.0.0.0` to allow access from outside the container
-CMD ["uv", "run", "run_server.py"]
+CMD ["sh", "-c", "cd /app && alembic upgrade head && uvicorn backend.src.main:app --host 0.0.0.0 --port 8000"]

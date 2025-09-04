@@ -18,6 +18,9 @@ class AuthMiddleware(BaseHTTPMiddleware):
             "/users/resend-verification",
             "/users/forget-password",
             "/users/reset-password",
+            "/chats/",
+            "/chats/createConversation",
+            "/chats/search",
             "/openapi.json",
         }
         self.public_prefixes: Tuple[str, ...] = ("/docs", "/redoc")

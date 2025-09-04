@@ -3,7 +3,9 @@ import type {
   Message,
   ConversationCreatePayload,
   CompletionRequestPayload,
+  SearchResponse
 } from '../types/chatTypes'; 
+import { api } from '../../auth/api/authApi';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "/api";
 const CHAT_API_PATH = "/chats"; 
@@ -131,8 +133,17 @@ export const streamChatCompletion = async (
       onNewChunk(chunk);
     }
     onComplete();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   } catch (error: any) {
     console.error("Error streaming chat completion:", error);
     onError(error);
   }
 };
+
+export const searchChats = async (query: string, limit = 20, offset = 0): Promise<SearchResponse> => {
+  const response = await api.get(`${CHAT_API_PATH}/search`, {
+    params: { query, limit, offset },
+    withCredentials: true,
+  });
+  return response.data as SearchResponse;
+}

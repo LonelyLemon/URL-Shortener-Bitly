@@ -31,7 +31,11 @@ class Settings(BaseSettings):
     DATABASE_POOL_TTL: int = 60 * 20  # 20 minutes
     DATABASE_POOL_PRE_PING: bool = True
 
-    CORS_ORIGINS: list[str] = ["*"]
+    TRUST_COOKIE: str
+    TRUST_AUD: str
+    TRUST_TTL_SEC: int = 30 * 24 * 3600 # 30 days
+
+    CORS_ORIGINS: list[str] = ["http://127.0.0.1:5173", "http://localhost:5173"]
     CORS_ORIGINS_REGEX: str | None = None
     CORS_HEADERS: list[str] = ["*"]
 

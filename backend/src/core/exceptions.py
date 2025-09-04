@@ -1,5 +1,7 @@
 from fastapi import HTTPException
 
+####     HTTP CODE 400     #####
+
 class ExistedUserCheck(HTTPException):
     def __init__(self):
         super().__init__(
@@ -7,12 +9,37 @@ class ExistedUserCheck(HTTPException):
             detail="Email already existed."
         )
 
-class InvalidUser(HTTPException):
+class EmptyQueryException(HTTPException):
     def __init__(self):
         super().__init__(
-            status_code=404,
-            detail="Invalid User - User not found !"
+            status_code=400,
+            detail="Search query can't be empty."
         )
+
+class EmailVerificationExpired(HTTPException):
+    def __init__(self):
+        super().__init__(
+            status_code=400,
+            detail="Invalid or expired token"
+        )
+
+class LoginCodeExpired(HTTPException):
+    def __init__(self):
+        super().__init__(
+            status_code=400,
+            detail="Code expired or not found"
+        )
+
+class InvalidLoginCode(HTTPException):
+    def __init__(self):
+        super().__init__(
+            status_code=400,
+            detail="Invalid login code"
+        )
+
+#---------------------------------------------------------------#
+
+####     HTTP CODE 401     #####
 
 class InvalidPassword(HTTPException):
     def __init__(self):
@@ -39,12 +66,9 @@ class CredentialException(HTTPException):
             headers={"WWW-Authenticate": "Bearer"}
         )
 
-class EmailVerificationExpired(HTTPException):
-    def __init__(self):
-        super().__init__(
-            status_code=400,
-            detail="Invalid or expired token"
-        )
+#---------------------------------------------------------------#
+
+####     HTTP CODE 403     #####
 
 class EmailNotVerified(HTTPException):
     def __init__(self):
@@ -53,19 +77,25 @@ class EmailNotVerified(HTTPException):
             detail="Verify your email first"
         )
 
-class LoginCodeExpired(HTTPException):
+#---------------------------------------------------------------#
+
+####     HTTP CODE 404     #####
+
+class InvalidUser(HTTPException):
     def __init__(self):
         super().__init__(
-            status_code=400,
-            detail="Code expired or not found"
+            status_code=404,
+            detail="Invalid User - User not found."
         )
 
-class InvalidLoginCode(HTTPException):
+class InvalidConversation(HTTPException):
     def __init__(self):
         super().__init__(
-            status_code=400,
-            detail="Invalid login code"
+            status_code=404,
+            detail="Conversation not found or not owned by user."
         )
+
+#---------------------------------------------------------------#
 
 class TooManyVerificationResend(HTTPException):
     def __init__(self):

@@ -8,6 +8,7 @@ import { getUser, requestPasswordReset } from "../../user/api/userApi";
 const Login: React.FC = () => {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
+    const [remember, setRemember] = useState(false);
 
     const [otpOpen, setOtpOpen] = useState(false);
     const [userId, setUserId] = useState("");
@@ -42,7 +43,7 @@ const Login: React.FC = () => {
         e.preventDefault();
         setError("");
         try {
-            const tokens = await loginVerify({ user_id: userId, code: otp.trim() });
+            const tokens = await loginVerify({ user_id: userId, code: otp.trim(), remember });
             authLogin(tokens.access_token, tokens.refresh_token, { 
                 user_id: "", 
                 email: email.trim().toLowerCase(), 
@@ -137,6 +138,14 @@ const Login: React.FC = () => {
                         </button>
                     </div>
                     <p className="text-xs text-gray-500 mt-2">The code will expire in 5 minutes</p>
+                    <label className="flex items-center gap-2 mt-2">
+                        <input
+                            type="checkbox"
+                            checked={remember}
+                            onChange={(e) => setRemember(e.target.checked)}
+                        />
+                        Remember this device for 30 days
+                    </label>
                 </form>
             )}
             {resetOpen && (

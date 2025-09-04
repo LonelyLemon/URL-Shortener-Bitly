@@ -12,4 +12,5 @@ export interface LoginCredentials {
 export interface LoginVerify {
     user_id: string;
     code: string;
+    remember?: boolean;
 }

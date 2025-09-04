@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, Body
+from fastapi import APIRouter, Depends, Body, Request, Response
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.future import select
 from jose import JWTError
@@ -8,9 +8,25 @@ from arq import create_pool
 from arq.connections import RedisSettings
 
 from src.core.database import SessionDep
-from src.core.exceptions import InvalidPassword, InvalidUser, CredentialException, EmailNotVerified, InvalidLoginCode, LoginCodeExpired
+from src.core.exceptions import (
+    InvalidPassword, 
+    InvalidUser, 
+    CredentialException, 
+    EmailNotVerified, 
+    InvalidLoginCode, 
+    LoginCodeExpired
+    )
 from src.users.models import User
-from src.auth.services import verify_password, create_access_token, create_refresh_token, decode_token
+from src.auth.services import (
+    verify_password, 
+    create_access_token, 
+    create_refresh_token, 
+    decode_token, 
+    create_trust_token, 
+    verify_trust_token
+    )
+from src.core.config import settings
+from src.core.constants import Environment
 
 
 auth_route = APIRouter(
@@ -21,10 +37,12 @@ auth_route = APIRouter(
 #       LOGIN ROUTE      #
 
 @auth_route.post('/login')
-async def login(db: SessionDep, 
+async def login(request: Request,
+                db: SessionDep, 
                 login_request: OAuth2PasswordRequestForm = Depends()):
     result = await db.execute(select(User).where(User.email == login_request.username))
     user = result.scalar_one_or_none()
+    
     if not user:
         raise InvalidUser()
     if not getattr(user, "is_email_verified", False):
@@ -32,6 +50,12 @@ async def login(db: SessionDep,
     if not verify_password(login_request.password, user.hashed_password):
         raise InvalidPassword()
     
+    tdv = request.cookies.get(settings.TRUST_COOKIE)
+    if tdv and verify_trust_token(tdv, str(user.id), request.headers.get("user-agent","")):
+        access_token = create_access_token(data={"sub": user.email})
+        refresh_token = create_refresh_token(data={"sub": user.email})
+        return {"access_token": access_token, "refresh_token": refresh_token, "token_type": "bearer"}
+
     code = f"{uuid.uuid4().int % 1_000_000:06d}"
     redis = await create_pool(RedisSettings(host="127.0.0.1", port=6379))
     key = f"login_otp:{user.id}"
@@ -42,9 +66,12 @@ async def login(db: SessionDep,
     
 
 @auth_route.post('/login-verify')
-async def login_verify(db: SessionDep,
+async def login_verify(request: Request, 
+                       response: Response,
+                       db: SessionDep,
                        user_id: str = Body(...),
-                       code: str = Body(...)):
+                       code: str = Body(...),
+                       remember: bool = Body(...)):
     redis = await create_pool(RedisSettings(host="127.0.0.1", port=6379))
     key = f"login_otp:{user_id}"
     stored = await redis.get(key)
@@ -64,6 +91,15 @@ async def login_verify(db: SessionDep,
         raise InvalidUser()
     access_token = create_access_token(data={"sub": user.email})
     refresh_token = create_refresh_token(data={"sub": user.email})
+
+    if remember:
+        trust = create_trust_token(user_id, request.headers.get("user-agent",""))
+        response.set_cookie(
+            settings.TRUST_COOKIE, trust,
+            max_age=settings.TRUST_TTL_SEC, httponly=True, samesite="lax",
+            secure=settings.ENVIRONMENT in (Environment.STAGING, Environment.PRODUCTION)
+        )
+
     return {
         "access_token": access_token,
         "refresh_token": refresh_token,
