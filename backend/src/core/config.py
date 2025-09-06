@@ -17,11 +17,11 @@ class Settings(BaseSettings):
     APP_KEY: str = "8vspadHdnhnuLnZaxYKu340VWx1JF9arcFGi1BUoxvoysmCcXarKdbcvD"
     ENVIRONMENT: Environment = Environment.LOCAL
 
-    DB_NAME: str
-    DB_USER: str
-    DB_PASSWORD: str
-    DB_HOST: str
-    DB_PORT: int
+    POSTGRES_DB: str
+    POSTGRES_USER: str
+    POSTGRES_PASSWORD: str
+    POSTGRES_HOST: str
+    POSTGRES_PORT: int
     SQLALCHEMY_DATABASE_URL: str
 
     OPENAI_API_KEY: str
@@ -35,9 +35,12 @@ class Settings(BaseSettings):
     TRUST_AUD: str
     TRUST_TTL_SEC: int = 30 * 24 * 3600 # 30 days
 
-    CORS_ORIGINS: list[str] = ["http://127.0.0.1:5173", "http://localhost:5173"]
+    CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
     CORS_ORIGINS_REGEX: str | None = None
     CORS_HEADERS: list[str] = ["*"]
+
+    REDIS_HOST: str = "redis"
+    REDIS_PORT: int = 6379
 
     # Session
     JWT_ALGORITHM: str = "HS256"
@@ -49,11 +52,11 @@ class Settings(BaseSettings):
     def ASYNC_DATABASE_URI(self) -> PostgresDsn:
         return MultiHostUrl.build(
             scheme="postgresql+asyncpg",
-            username=self.DB_USER,
-            password=self.DB_PASSWORD,
-            host=self.DB_HOST,
-            port=self.DB_PORT,
-            path=self.DB_NAME,
+            username=self.POSTGRES_USER,
+            password=self.POSTGRES_PASSWORD,
+            host=self.POSTGRES_HOST,
+            port=self.POSTGRES_PORT,
+            path=self.POSTGRES_DB,
         )
 
 

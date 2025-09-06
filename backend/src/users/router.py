@@ -20,7 +20,7 @@ from src.core.exceptions import (
     EmailVerificationExpired, 
     TooManyVerificationResend
     )
-from src.core import arq_worker
+from src.core.config import settings
 from src.users.models import User
 from src.auth.services import get_password_hash, verify_reset_token, create_reset_token
 from src.auth.dependencies import get_current_user
@@ -42,7 +42,7 @@ async def register(user: UserCreate,
     if existed_user:
         if getattr(existed_user, "is_email_verified", False):
             raise ExistedUserCheck()
-        redis = await create_pool(RedisSettings(host="127.0.0.1", port=6379))
+        redis = await create_pool(RedisSettings(host = settings.REDIS_HOST, port = settings.REDIS_PORT))
         throttle_key = f"verify_resend_throttle:{existed_user.id}"
         if not await redis.get(throttle_key):
             await redis.setex(throttle_key, 60, "1")
@@ -66,7 +66,7 @@ async def register(user: UserCreate,
     await db.commit()
     await db.refresh(new_user)
 
-    redis = await create_pool(RedisSettings(host="127.0.0.1", port=6379))
+    redis = await create_pool(RedisSettings(host = settings.REDIS_HOST, port = settings.REDIS_PORT))
     token = str(uuid.uuid4())
     await redis.setex(f"verify:{token}", 24 * 3600, str(new_user.id))
 
@@ -83,7 +83,7 @@ async def register(user: UserCreate,
 
 @user_route.get('/verify-email')
 async def verify_email(db: SessionDep, token: str):
-    redis = await create_pool(RedisSettings(host="127.0.0.1", port=6379))
+    redis = await create_pool(RedisSettings(host = settings.REDIS_HOST, port = settings.REDIS_PORT))
 
     user_id = await redis.get(f"verify:{token}")
     if not user_id:
@@ -121,7 +121,7 @@ async def resend_verification(db: SessionDep,
     if getattr(user, "is_email_verified", False):
         return {"message": "Email already verified"}
 
-    redis = await create_pool(RedisSettings(host="127.0.0.1", port=6379))
+    redis = await create_pool(RedisSettings(host = settings.REDIS_HOST, port = settings.REDIS_PORT))
 
     throttle_key = f"verify_resend_throttle:{user.id}"
     if await redis.get(throttle_key):
@@ -136,7 +136,7 @@ async def resend_verification(db: SessionDep,
         db.add(user)
         await db.commit()
 
-    verification_link = f"{mail_settings.FRONTEND_URL}/users/verify-email?token={token}"
+    verification_link = f"{mail_settings.FRONTEND_URL}/verify-email?token={token}"
     await redis.enqueue_job("send_verification_email", user.email, verification_link)
 
     return {"message": "Verification email resent"}
@@ -181,7 +181,7 @@ async def forget_password(db: SessionDep,
     if not user:
         raise InvalidUser()
     reset_token = create_reset_token(user.email)
-    redis = await create_pool(RedisSettings(host="127.0.0.1", port=6379))
+    redis = await create_pool(RedisSettings(host = settings.REDIS_HOST, port = settings.REDIS_PORT))
     await redis.enqueue_job("send_reset_email", user.email, reset_token)
     
     return {"msg": "Reset email sent"}

@@ -1,4 +1,13 @@
 services:
+  redis:
+    image: redis:latest
+    ports:
+      - "6379:6379" 
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    networks: [app]
+
   db:
     image: postgres:16.9
     ports:
@@ -18,21 +27,42 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
     expose:
       - 8000
     volumes:
-      - ./backend:/app/backend
+      - ./backend:/app
     env_file:
       - .env
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_started
     networks: [app]
+
+  arq-worker:
+    build: ./backend
+    command: ["uv", "run", "arq", "src.core.arq_worker.WorkerSettings"]
+    depends_on:
+      - redis
+    environment:
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_DB=0
+    env_file:
+      - .env
+    networks: [app]
+    volumes:
+      - ./backend:/app
 
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+    ports:
+      - "5173:5173"
     expose:
       - 5173
     volumes:
@@ -71,3 +101,4 @@ networks:
 
 volumes:
   postgres_data:
+  redis-data:
