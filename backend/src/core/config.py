@@ -35,7 +35,7 @@ class Settings(BaseSettings):
     TRUST_AUD: str
     TRUST_TTL_SEC: int = 30 * 24 * 3600 # 30 days
 
-    CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    CORS_ORIGINS: list[str] = ["*"]
     CORS_ORIGINS_REGEX: str | None = None
     CORS_HEADERS: list[str] = ["*"]
 
