@@ -11,8 +11,8 @@ ROOT_DIR = BASE_DIR.parent
 
 
 class MailConfig(BaseSettings):
-    MAIL_SERVER: str = "smtp.gmail.com"
-    MAIL_PORT: int = 587
+    MAIL_SERVER: str = "smtp.sendgrid.net"
+    MAIL_PORT: int = 2525
     MAIL_USERNAME: str 
     MAIL_PASSWORD: str 
     MAIL_FROM: str 
