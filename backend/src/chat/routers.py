@@ -36,8 +36,7 @@ from src.chat.schemas import (
     ChatCompletionMessageBase, 
     ChatCompletionPayload
     )
-from src.apikeys.dependencies import get_api_key
-from src.apikeys.models import APIKey
+
 
 chat_router = APIRouter(
     tags=["Chat"],
@@ -94,17 +93,14 @@ async def get_conversation_messages(
     return [MessageResponse.model_validate(msg) for msg in messages]
 
 
-
-# --- Luồng 1: End-user (web/app) ---
 @chat_router.post(
     "/{conversation_id}/completion",
     response_class=StreamingResponse,
     response_model=None 
 )
 async def send_chat_message_and_get_completion(
-    request: Request,
     conversation_id: uuid.UUID,
-    user_input: Annotated[str, Form()],
+    user_input: Annotated[str, Form()], # User's message as form data
     db: SessionDep,
     current_user: User = Depends(get_current_user)
 ) -> StreamingResponse:
@@ -114,10 +110,11 @@ async def send_chat_message_and_get_completion(
         .where(Conversation.id == conversation_id, Conversation.user_id == current_user.id)
     )
     conversation = conversation_query.scalar_one_or_none()
+
     if not conversation:
         raise InvalidConversation()
 
-    # 2. Load chat history
+    # 2. Load the full chat history from the database for this conversation to provide AI context
     messages_query = await db.execute(
         select(Message)
         .where(Message.conversation_id == conversation_id)
@@ -125,149 +122,61 @@ async def send_chat_message_and_get_completion(
     )
     db_messages = messages_query.scalars().all()
 
-    # 3. Add user message
+    # 3. Add the new user message to the database
     new_user_msg = Message(
         conversation_id=conversation_id,
         sender_type="user",
         content_text=user_input
     )
     db.add(new_user_msg)
-    await db.commit()
-    await db.refresh(new_user_msg)
+    await db.commit() 
+    await db.refresh(new_user_msg) 
 
-    # 4. Prepare chat history
+    # 4. Prepare chat history for the AI service
     ai_chat_history: List[Dict[str, str]] = [
         {"role": "system", "content": "You are a helpful assistant."}
     ]
     for msg in db_messages:
         if msg.content_text:
-            role_map = {"user": "user", "ai": "assistant"}
+            role_map = {"user": "user", "ai": "assistant"} 
             ai_chat_history.append(
                 {"role": role_map.get(msg.sender_type, "user"), "content": msg.content_text}
             )
-    ai_chat_history.append({"role": "user", "content": new_user_msg.content_text})
+    ai_chat_history.append( # Add the new user message
+        {"role": "user", "content": new_user_msg.content_text}
+    )
 
-    # 5. Streaming AI response
-    stream, usage_info = await get_ai_response_streaming(chat_history=ai_chat_history)
-
+    # 5. Define the asynchronous generator to stream AI response and save to database
     async def generate_bot_response_stream() -> AsyncGenerator[str, None]:
         full_bot_response = ""
         try:
-            async for chunk in stream:
+            # Call the AI service with the prepared chat history
+            async for chunk in get_ai_response_streaming(chat_history=ai_chat_history): 
                 full_bot_response += chunk
-                yield chunk
+                yield chunk 
+
+        except Exception as e:
+            print(f"Error during AI streaming or saving message: {e}")
+            # Yield an error message to the client
+            yield f"Error from AI: {e}"
         finally:
-            # Save AI message
+            # 6. After the stream completes (or an error occurs), save the full AI response to the database
             new_ai_msg = Message(
                 conversation_id=conversation_id,
                 sender_type="ai",
                 content_text=full_bot_response
             )
             db.add(new_ai_msg)
+            await db.commit()
+            await db.refresh(new_ai_msg)
+
+            # Update the conversation's `updated_at` timestamp
             conversation.updated_at = datetime.now(timezone.utc)
             db.add(conversation)
             await db.commit()
+            await db.refresh(conversation)
 
-            # Log usage theo user_id/conversation_id (không cần api_key)
-            if usage_info:
-                await request.app.state.arq_pool.enqueue_job(
-                    "log_api_usage",
-                    user_id=str(current_user.id),
-                    api_key_id=None,
-                    conversation_id=str(conversation_id),
-                    model="gpt-4o-mini",
-                    usage=usage_info,
-                    cost=usage_info.get("cost", 0.0),
-                )
-
-    return StreamingResponse(generate_bot_response_stream(), media_type="text/event-stream")
-
-# --- Luồng 2: API consumer (developer) ---
-@chat_router.post(
-    "/{conversation_id}/completion-api",
-    response_class=StreamingResponse,
-    response_model=None 
-)
-async def send_chat_message_and_get_completion_api(
-    request: Request,
-    conversation_id: uuid.UUID,
-    user_input: Annotated[str, Form()],
-    db: SessionDep,
-    api_key: APIKey = Depends(get_api_key),
-    current_user: User = Depends(get_current_user)
-) -> StreamingResponse:
-    # 1. Verify ownership of the conversation (theo api_key.user_id)
-    conversation_query = await db.execute(
-        select(Conversation)
-        .where(Conversation.id == conversation_id, Conversation.user_id == api_key.user_id)
-    )
-    conversation = conversation_query.scalar_one_or_none()
-    if not conversation:
-        raise InvalidConversation()
-
-    # 2. Load chat history
-    messages_query = await db.execute(
-        select(Message)
-        .where(Message.conversation_id == conversation_id)
-        .order_by(Message.created_at)
-    )
-    db_messages = messages_query.scalars().all()
-
-    # 3. Add user message
-    new_user_msg = Message(
-        conversation_id=conversation_id,
-        sender_type="user",
-        content_text=user_input
-    )
-    db.add(new_user_msg)
-    await db.commit()
-    await db.refresh(new_user_msg)
-
-    # 4. Prepare chat history
-    ai_chat_history: List[Dict[str, str]] = [
-        {"role": "system", "content": "You are a helpful assistant."}
-    ]
-    for msg in db_messages:
-        if msg.content_text:
-            role_map = {"user": "user", "ai": "assistant"}
-            ai_chat_history.append(
-                {"role": role_map.get(msg.sender_type, "user"), "content": msg.content_text}
-            )
-    ai_chat_history.append({"role": "user", "content": new_user_msg.content_text})
-
-    # 5. Streaming AI response
-    stream, usage_info = await get_ai_response_streaming(chat_history=ai_chat_history)
-
-    async def generate_bot_response_stream() -> AsyncGenerator[str, None]:
-        full_bot_response = ""
-        try:
-            async for chunk in stream:
-                full_bot_response += chunk
-                yield chunk
-        finally:
-            # Save AI message
-            new_ai_msg = Message(
-                conversation_id=conversation_id,
-                sender_type="ai",
-                content_text=full_bot_response
-            )
-            db.add(new_ai_msg)
-            conversation.updated_at = datetime.now(timezone.utc)
-            db.add(conversation)
-            await db.commit()
-
-            # Log usage theo api_key_id (developer)
-            if usage_info:
-                await request.app.state.arq_pool.enqueue_job(
-                    "log_api_usage",
-                    user_id=str(api_key.user_id),
-                    api_key_id=str(api_key.id),
-                    conversation_id=str(conversation_id),
-                    model="gpt-4o-mini",
-                    usage=usage_info,
-                    cost=usage_info.get("cost", 0.0),
-                )
-
+    # 7. Return StreamingResponse to the client
     return StreamingResponse(generate_bot_response_stream(), media_type="text/event-stream")
 
 #Endpoint to rename conversation
