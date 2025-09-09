@@ -103,3 +103,10 @@ class TooManyVerificationResend(HTTPException):
             status_code=429,
             detail="Too many request, wait before requesting again"
         )
+
+class APIKeyInvalid(HTTPException):
+    def __init__(self):
+        super().__init__(
+            status_code=401,
+            detail="Invalid or inactive API Key"
+        )
