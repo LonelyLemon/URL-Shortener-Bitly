@@ -38,6 +38,16 @@ function App() {
                         </ProtectedRoute>
                     }
                 />
+                <Route
+                    path="/chat/:conversationId"
+                    element={
+                        <ProtectedRoute>
+                            <ChatProvider>
+                                <ChatPage />
+                            </ChatProvider>
+                        </ProtectedRoute>
+                    }
+                />
                 <Route 
                     path="/"
                     element={

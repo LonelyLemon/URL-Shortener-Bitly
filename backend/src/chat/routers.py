@@ -359,3 +359,90 @@ async def search(db: SessionDep,
         "conversations": conversations, 
         "messages": messages
     }
+    
+    
+@chat_router.post(
+    "/createAndComplete",
+    response_class=StreamingResponse,
+    response_model=None
+)
+async def create_and_complete_conversation(
+    user_input: Annotated[str, Form()],
+    db: SessionDep,
+    current_user: User = Depends(get_current_user)
+) -> StreamingResponse:
+    # 1. Input validation
+    if not user_input or not user_input.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="User input cannot be empty"
+        )
+
+    try:
+        # 2. Create conversation with proper title
+        words = user_input.strip().split()
+        title = ' '.join(words[:5]) if words else "New Conversation"
+        if len(title) > 100:
+            title = title[:97] + "..."
+
+        # 3. Create and save new conversation
+        new_conversation = Conversation(
+            user_id=current_user.id,
+            title=title,
+            status="active"
+        )
+        db.add(new_conversation)
+        await db.commit()
+        await db.refresh(new_conversation)
+
+        # 4. Create and save user message
+        new_user_msg = Message(
+            conversation_id=new_conversation.id,
+            sender_type="user",
+            content_text=user_input
+        )
+        db.add(new_user_msg)
+        await db.commit()
+        await db.refresh(new_user_msg)
+
+        # 5. Prepare chat history
+        ai_chat_history = [
+            {"role": "system", "content": "You are a helpful assistant."},
+            {"role": "user", "content": user_input}
+        ]
+
+        # 6. Stream generator function
+        async def generate_bot_response_stream() -> AsyncGenerator[str, None]:
+            full_bot_response = ""
+            try:
+                async for chunk in get_ai_response_streaming(chat_history=ai_chat_history):
+                    full_bot_response += chunk
+                    yield chunk
+            except Exception as e:
+                error_msg = f"Error during AI streaming: {str(e)}"
+                yield error_msg
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail=error_msg
+                )
+            finally:
+                if full_bot_response:
+                    new_ai_msg = Message(
+                        conversation_id=new_conversation.id,
+                        sender_type="ai",
+                        content_text=full_bot_response
+                    )
+                    db.add(new_ai_msg)
+                    await db.commit()
+
+        # 7. Return streaming response
+        return StreamingResponse(
+            generate_bot_response_stream(),
+            media_type="text/event-stream"
+        )
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to process request: {str(e)}"
+        )

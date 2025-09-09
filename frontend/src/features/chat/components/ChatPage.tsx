@@ -1,22 +1,27 @@
 import React, { useRef, useEffect } from 'react';
+import { useParams } from 'react-router-dom';
 import { useChat } from './ChatProvider';
 import ConversationList from './ConversationList';
 import MessageDisplay from './MessageDisplay';
 
 
 const ChatPage: React.FC = () => {
-  const {
-    conversations,
-    selectedConversationId,
-    messages,
-    loading,
-    isStreaming,
-    streamingContent,
-    selectConversation,
-    sendMessage,
-  } = useChat();
+  const { conversationId } = useParams();
+  const { conversations, selectedConversationId, messages, loading, isStreaming, streamingContent, selectConversation, sendMessage } = useChat();
 
   const chatHistoryRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (conversationId) {
+      selectConversation(conversationId);
+    } else {
+      selectConversation(null);
+      if (conversations.length > 0) {
+        selectConversation(conversations[0].id);
+      }
+    }
+
+  }, [conversationId, selectConversation, conversations]);
 
   useEffect(() => {
     if (chatHistoryRef.current) {
