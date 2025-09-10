@@ -14,7 +14,7 @@ class Conversation(Base):
     status: Mapped[str] = mapped_column(String(50), nullable=False, default="active")
     search_vector = Column(TSVECTOR)
     
-    messages: Mapped[list["Message"]] = relationship( back_populates="conversation", order_by="Message.created_at")
+    # messages: Mapped[list["Message"]] = relationship( back_populates="conversation", order_by="Message.created_at")
     
     
 class Message(Base):
@@ -28,4 +28,4 @@ class Message(Base):
     # file_url: Mapped[str | None] = mapped_column(String, nullable=True)
     # file_type: Mapped[str | None] = mapped_column(String, nullable=True)
     
-    conversation: Mapped["Conversation"] = relationship(back_populates="messages")
+    # conversation: Mapped["Conversation"] = relationship(back_populates="messages")

@@ -6,8 +6,8 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.core.base_model import Base
 
-if TYPE_CHECKING:
-    from src.apikeys.models import APIKey
+# if TYPE_CHECKING:
+#     from src.apikeys.models import APIKey
 
 # class UserRole(enum.Enum):
 #     user = "user"
@@ -24,4 +24,4 @@ class User(Base):
     is_email_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     email_verification_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
-    api_keys: Mapped[list["APIKey"]] = relationship("APIKey", back_populates="user")
+    

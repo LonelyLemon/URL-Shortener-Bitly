@@ -6,9 +6,9 @@ import tiktoken
 client = AsyncOpenAI(api_key=settings.OPENAI_API_KEY)
 
 # giá model (USD / 1M tokens)
-PRICING = {
-    "gpt-4o-mini": {"prompt": 0.15 / 1_000_000, "completion": 0.60 / 1_000_000},
-    "gpt-4o": {"prompt": 5.00 / 1_000_000, "completion": 15.00 / 1_000_000},
+PRICING_API = {
+    "gpt-4o-mini": {"prompt": 0.2 / 1_000_000, "completion": 0.80 / 1_000_000},
+    # "gpt-4o": {"prompt": 6.00 / 1_000_000, "completion": 18.00 / 1_000_000},
 }
 
 def count_tokens(messages: List[Dict[str, str]], model: str) -> int:
@@ -64,7 +64,7 @@ async def get_ai_response_streaming_with_usage(
             usage_info["completion_tokens"] = count_tokens([{"role": "assistant", "content": full_output}], model)
             usage_info["total_tokens"] = usage_info["prompt_tokens"] + usage_info["completion_tokens"]
 
-            price = PRICING.get(model, PRICING["gpt-4o-mini"])
+            price = PRICING_API.get(model, PRICING_API["gpt-4o-mini"])
             usage_info["cost"] = (
                 usage_info["prompt_tokens"] * price["prompt"]
                 + usage_info["completion_tokens"] * price["completion"]

@@ -36,6 +36,7 @@ from src.chat.schemas import (
     ChatCompletionMessageBase, 
     ChatCompletionPayload
     )
+from src.usage.models import UsageType
 
 
 chat_router = APIRouter(
@@ -99,6 +100,7 @@ async def get_conversation_messages(
     response_model=None 
 )
 async def send_chat_message_and_get_completion(
+    request: Request,
     conversation_id: uuid.UUID,
     user_input: Annotated[str, Form()], # User's message as form data
     db: SessionDep,
@@ -147,20 +149,19 @@ async def send_chat_message_and_get_completion(
     )
 
     # 5. Define the asynchronous generator to stream AI response and save to database
+    stream, usage_info = await get_ai_response_streaming(chat_history=ai_chat_history)
+
     async def generate_bot_response_stream() -> AsyncGenerator[str, None]:
         full_bot_response = ""
         try:
-            # Call the AI service with the prepared chat history
-            async for chunk in get_ai_response_streaming(chat_history=ai_chat_history): 
+            async for chunk in stream:
                 full_bot_response += chunk
-                yield chunk 
-
+                yield chunk
         except Exception as e:
             print(f"Error during AI streaming or saving message: {e}")
-            # Yield an error message to the client
             yield f"Error from AI: {e}"
         finally:
-            # 6. After the stream completes (or an error occurs), save the full AI response to the database
+            # Lưu message AI như cũ
             new_ai_msg = Message(
                 conversation_id=conversation_id,
                 sender_type="ai",
@@ -170,13 +171,23 @@ async def send_chat_message_and_get_completion(
             await db.commit()
             await db.refresh(new_ai_msg)
 
-            # Update the conversation's `updated_at` timestamp
             conversation.updated_at = datetime.now(timezone.utc)
             db.add(conversation)
             await db.commit()
             await db.refresh(conversation)
 
-    # 7. Return StreamingResponse to the client
+            # Log usage cho end-user
+            if usage_info and usage_info["total_tokens"] > 0:
+                await request.app.state.arq_pool.enqueue_job(
+                    "log_usage",
+                    user_id=str(current_user.id),
+                    model="gpt-4o-mini",
+                    usage=usage_info,
+                    cost=usage_info["cost"],
+                    usage_type=UsageType.webapp.value,
+                    conversation_id=str(conversation_id),
+                )
+
     return StreamingResponse(generate_bot_response_stream(), media_type="text/event-stream")
 
 #Endpoint to rename conversation
@@ -276,6 +287,7 @@ async def search(db: SessionDep,
     response_model=None
 )
 async def create_and_complete_conversation(
+    request: Request,
     user_input: Annotated[str, Form()],
     db: SessionDep,
     current_user: User = Depends(get_current_user)
@@ -320,11 +332,14 @@ async def create_and_complete_conversation(
             {"role": "user", "content": user_input}
         ]
 
-        # 6. Stream generator function
+        # 6. Lấy stream và usage_info từ service
+        stream, usage_info = await get_ai_response_streaming(chat_history=ai_chat_history)
+
+        # 7. Stream generator function
         async def generate_bot_response_stream() -> AsyncGenerator[str, None]:
             full_bot_response = ""
             try:
-                async for chunk in get_ai_response_streaming(chat_history=ai_chat_history):
+                async for chunk in stream:
                     full_bot_response += chunk
                     yield chunk
             except Exception as e:
@@ -343,8 +358,21 @@ async def create_and_complete_conversation(
                     )
                     db.add(new_ai_msg)
                     await db.commit()
+                    await db.refresh(new_ai_msg)
 
-        # 7. Return streaming response
+                # Log usage cho end-user
+                if usage_info and usage_info["total_tokens"] > 0:
+                    await request.app.state.arq_pool.enqueue_job(
+                        "log_usage",
+                        user_id=str(current_user.id),
+                        model="gpt-4o-mini",
+                        usage=usage_info,
+                        cost=usage_info["cost"],
+                        usage_type=UsageType.webapp.value,
+                        conversation_id=str(new_conversation.id),
+                    )
+
+        # 8. Return streaming response
         return StreamingResponse(
             generate_bot_response_stream(),
             media_type="text/event-stream"

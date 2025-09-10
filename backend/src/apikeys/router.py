@@ -13,7 +13,8 @@ from sqlalchemy import func, desc
 from src.core.database import SessionDep
 from src.auth.dependencies import get_current_user
 from src.users.models import User
-from src.apikeys.models import APIKey, APIUsageLog
+from src.usage.models import UsageType, UsageLog
+from src.apikeys.models import APIKey
 from src.apikeys.dependencies import get_api_key
 from src.apikeys.services import get_ai_response_streaming_with_usage
 from src.apikeys.schemas import (
@@ -87,12 +88,13 @@ async def chat_with_api_key_stream(
         # log usage khi stream xong
         if usage_info and usage_info["total_tokens"] > 0:
             await request.app.state.arq_pool.enqueue_job(
-                "log_api_usage",
+                "log_usage",
                 user_id=str(api_key.user_id),
                 api_key_id=str(api_key.id),
                 model="gpt-4o-mini",
                 usage=usage_info,
                 cost=usage_info["cost"],
+                usage_type = UsageType.api.value
             )
 
     return StreamingResponse(generate(), media_type="text/event-stream")
@@ -113,65 +115,18 @@ async def chat_with_api_key_completion(
 
     if usage_info and usage_info["total_tokens"] > 0:
         await request.app.state.arq_pool.enqueue_job(
-            "log_api_usage",
+            "log_usage",
             user_id=str(api_key.user_id),
             api_key_id=str(api_key.id),
             model="gpt-4o-mini",
             usage=usage_info,
             cost=usage_info["cost"],
+            usage_type = UsageType.api.value
         )
 
     return {"response": full_text, "usage": usage_info}
 
 
-# ===================== USAGE & COST ======================
-
-@apikey_router.get("/{api_key_id}/usage-history")
-async def get_usage_history(
-    api_key_id: uuid.UUID,
-    db: SessionDep,
-    limit: int = Query(20, ge=1, le=100),
-    offset: int = Query(0, ge=0)
-):
-    result = await db.execute(
-        select(APIUsageLog)
-        .where(APIUsageLog.api_key_id == api_key_id)
-        .order_by(desc(APIUsageLog.created_at))
-        .limit(limit)
-        .offset(offset)
-    )
-    logs = result.scalars().all()
-    return [
-        {
-            "id": str(log.id),
-            "model": log.model,
-            "prompt_tokens": log.prompt_tokens,
-            "completion_tokens": log.completion_tokens,
-            "total_tokens": log.total_tokens,
-            "cost": log.cost,
-            "created_at": log.created_at,
-        }
-        for log in logs
-    ]
 
 
-@apikey_router.get("/usage-summary")
-async def get_usage_summary(
-    db: SessionDep,
-    current_user: User = Depends(get_current_user)
-):
-    result = await db.execute(
-        select(
-            func.sum(APIUsageLog.prompt_tokens).label("prompt_tokens"),
-            func.sum(APIUsageLog.completion_tokens).label("completion_tokens"),
-            func.sum(APIUsageLog.total_tokens).label("total_tokens"),
-            func.sum(APIUsageLog.cost).label("cost")
-        ).where(APIUsageLog.user_id == current_user.id)
-    )
-    row = result.mappings().first()
-    return {
-        "prompt_tokens": row["prompt_tokens"] or 0,
-        "completion_tokens": row["completion_tokens"] or 0,
-        "total_tokens": row["total_tokens"] or 0,
-        "cost": row["cost"] or 0.0,
-    }
+

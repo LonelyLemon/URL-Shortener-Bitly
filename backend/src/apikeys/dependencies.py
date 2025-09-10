@@ -6,7 +6,8 @@ from sqlalchemy.future import select
 
 from src.core.exceptions import APIKeyInvalid
 from src.core.database import SessionDep
-from src.apikeys.models import APIKey, APIUsageLog
+from src.apikeys.models import APIKey 
+from src.usage.models import UsageLog 
 
 async def get_api_key(db: SessionDep, x_api_key: str = Header(...)) -> APIKey:
     if x_api_key.startswith("Bearer "):
@@ -19,9 +20,9 @@ async def get_api_key(db: SessionDep, x_api_key: str = Header(...)) -> APIKey:
 
     if api_key.monthly_limit_usd:
         result = await db.execute(
-            select(func.sum(APIUsageLog.cost))
-            .where(APIUsageLog.api_key_id == api_key.id)
-            .where(func.date_trunc("month", APIUsageLog.created_at) == func.date_trunc("month", func.now()))
+            select(func.sum(UsageLog.cost))
+            .where(UsageLog.api_key_id == api_key.id)
+            .where(func.date_trunc("month", UsageLog.created_at) == func.date_trunc("month", func.now()))
         )
         total_cost = result.scalar() or 0
         if total_cost >= api_key.monthly_limit_usd:
