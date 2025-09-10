@@ -35,11 +35,15 @@ class Settings(BaseSettings):
     TRUST_AUD: str
     TRUST_TTL_SEC: int = 30 * 24 * 3600 # 30 days
 
-    CORS_ORIGINS: list[str] = ["*"]
+    CORS_ORIGINS: list[str] = [
+            "http://127.0.0.1:5173",
+            "http://localhost:5173",
+            "https://chatbot-ai.duckdns.org"
+        ]
     CORS_ORIGINS_REGEX: str | None = None
     CORS_HEADERS: list[str] = ["*"]
 
-    REDIS_HOST: str = "redis"
+    REDIS_HOST: str = "127.0.0.1"
     REDIS_PORT: int = 6379
 
     # Session

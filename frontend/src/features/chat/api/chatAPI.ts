@@ -3,7 +3,8 @@ import type {
   Message,
   ConversationCreatePayload,
   CompletionRequestPayload,
-  SearchResponse
+  SearchResponse,
+  Attachment
 } from '../types/chatTypes'; 
 import { api } from '../../auth/api/authApi';
 
@@ -146,4 +147,29 @@ export const searchChats = async (query: string, limit = 20, offset = 0): Promis
     withCredentials: true,
   });
   return response.data as SearchResponse;
-}
+};
+
+export const uploadConversationFile = async (conversationId: string, file: File): Promise<Attachment> => {
+  const form = new FormData();
+  form.append('file', file);
+
+  const response = await api.post(`${CHAT_API_PATH}/${conversationId}/files`, form, {
+    withCredentials: true,
+  });
+  return response.data;
+};
+
+export const listConversationFiles = async (conversationId: string) => {
+  const response = await api.get(`${CHAT_API_PATH}/${conversationId}/files`, {
+    withCredentials: true,
+  });
+  if (response.status < 200 || response.status >= 300) throw new Error(`List files failed: ${response.statusText}`);
+  return response.data;
+};
+
+export const deleteConversationFile = async (conversationId: string, attachmentId: string) => {
+  const response = await api.delete(`${CHAT_API_PATH}/${conversationId}/files/${attachmentId}`, {
+    withCredentials: true,
+  });
+  if (response.status < 200 || response.status >= 300) throw new Error(`Delete file failed: ${response.statusText}`);
+};

@@ -23,12 +23,15 @@ class AuthMiddleware(BaseHTTPMiddleware):
             "/chats/search",
             "/openapi.json",
         }
-        self.public_prefixes: Tuple[str, ...] = ("/docs", "/redoc")
+        self.public_prefixes: Tuple[str, ...] = (
+            "/docs", 
+            "/redoc"
+        )
     
     async def dispatch(self, request: Request, call_next):
         if request.method == "OPTIONS":
             return await call_next(request)
-        path = request.url.path.rstrip("/") or "/"
+        path = request.url.path
 
         if (path in self.public_paths) or any(path.startswith(p) for p in self.public_prefixes):
             return await call_next(request)
