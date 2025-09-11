@@ -10,7 +10,7 @@ const Navbar: React.FC = () => {
     const handleLogout = () => {
         logout();
         navigate("/login");
-    }
+    };
 
     return (
         <nav className="bg-blue-600 text-white p-4">
@@ -18,13 +18,43 @@ const Navbar: React.FC = () => {
                 <Link to="/" className="text-xl font-bold">
                     CHATBOT-AI
                 </Link>
-                <div className="space-x-4">
-                    { user ? (
+                <div className="flex items-center space-x-4">
+                    {user ? (
                         <>
-                            <Link to="/account" className="bg-lime-500 text-white px-4 py-2 rounded hover:text-gray-200">
+                            {/* API Key Management Icon */}
+                            <Link 
+                                to="/apikeys" 
+                                className="bg-purple-500 text-white px-4 py-2 rounded hover:bg-purple-600 transition-colors flex items-center gap-2"
+                                title="API Key Management"
+                            >
+                                <svg 
+                                    className="w-4 h-4" 
+                                    fill="none" 
+                                    stroke="currentColor" 
+                                    viewBox="0 0 24 24" 
+                                    xmlns="http://www.w3.org/2000/svg"
+                                >
+                                    <path 
+                                        strokeLinecap="round" 
+                                        strokeLinejoin="round" 
+                                        strokeWidth={2} 
+                                        d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-3a1 1 0 011-1h2.586l6.414-6.414a6 6 0 017.743-5.743z" 
+                                    />
+                                </svg>
+                                API Keys
+                            </Link>
+                            
+                            <Link 
+                                to="/account" 
+                                className="bg-lime-500 text-white px-4 py-2 rounded hover:bg-lime-600 transition-colors"
+                            >
                                 Your Account
                             </Link>
-                            <button onClick={handleLogout} className="bg-red-500 text-white px-4 py-2 rounded hover:bg-red-600">
+                            
+                            <button 
+                                onClick={handleLogout} 
+                                className="bg-red-500 text-white px-4 py-2 rounded hover:bg-red-600 transition-colors"
+                            >
                                 Logout
                             </button>
                         </>
