@@ -13,6 +13,8 @@ import VerifyEmail from '../features/user/components/VerifyEmail';
 import ChatPage from '../features/chat/components/ChatPage'; 
 import APIKeyPage from '../features/apikeys/components/apikeyPage';
 import Home from './Home';
+import { UsageProvider } from '../features/usage/components/usageProvider';
+import UsagePage from '../features/usage/components/usagePage';
 
 function App() {
     return (
@@ -29,6 +31,17 @@ function App() {
                             <AccountManagement />
                         </ProtectedRoute>
                     } 
+                />
+                
+                <Route 
+                    path='/usage'
+                    element={
+                        <ProtectedRoute>
+                            <UsageProvider>
+                                <UsagePage/>
+                            </UsageProvider>
+                        </ProtectedRoute>
+                    }
                 />
 
                 <Route
