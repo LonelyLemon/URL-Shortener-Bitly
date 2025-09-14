@@ -1,8 +1,10 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
+
 import { useChat } from './ChatProvider';
 import ConversationList from './ConversationList';
 import MessageDisplay from './MessageDisplay';
 import MarkdownMessage from './MarkdownMessage';
+import AttachmentPanel from './AttachmentPanel';
 
 
 const ChatPage: React.FC = () => {
@@ -18,11 +20,13 @@ const ChatPage: React.FC = () => {
 
     attachments,
     uploadConversationFiles,
-    removeAttachment
+    removeAttachment,
+    refreshAttachments,
   } = useChat();
 
   const chatHistoryRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [showFiles, setShowFiles] = useState(false);
 
   useEffect(() => {
     if (chatHistoryRef.current) {
@@ -144,6 +148,16 @@ const ChatPage: React.FC = () => {
             📎 Attach
           </button>
 
+          <button
+            type="button"
+            onClick={() => setShowFiles(true)}
+            className="bg-white border border-gray-300 text-gray-800 py-3 px-4 rounded-lg hover:bg-gray-100 transition-colors shadow disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled={!selectedConversationId}
+            title="View files"
+          >
+            View files {attachments.length > 0 ? `(${attachments.length})` : ""}
+          </button>
+
           <textarea
             name="user_input"
             className="flex-1 p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none shadow-sm"
@@ -162,6 +176,14 @@ const ChatPage: React.FC = () => {
           </button>
         </form>
       </div>
+      <AttachmentPanel
+        isOpen={showFiles}
+        onClose={() => setShowFiles(false)}
+        conversationId={selectedConversationId}
+        attachments={attachments}
+        refreshAttachments={refreshAttachments}
+        removeAttachment={removeAttachment}
+      />
     </div>
   );
 };

@@ -18,7 +18,7 @@ const MessageDisplay: React.FC<MessageDisplayProps> = ({ message }) => {
       <div className={`p-3 rounded-lg max-w-[70%] shadow-md ${bubbleClass}`}>
         <MarkdownMessage
           text={message.content_text ?? ''}
-          className="prose prose-sm max-w-none prose-pre:!bg-transparent"
+          className="break-words"
           align={isUser ? 'right' : 'left'}
         />
         <p className="text-xs mt-1 opacity-75">
