@@ -9,6 +9,7 @@ from sqlalchemy import pool
 from src.core.config import settings
 from src.models import *
 
+
 SQLALCHEMY_DATABASE_URL = settings.SQLALCHEMY_DATABASE_URL
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

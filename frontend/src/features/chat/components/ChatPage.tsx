@@ -1,5 +1,6 @@
 import React, { useRef, useEffect, useState } from 'react';
 
+import { useParams } from 'react-router-dom';
 import { useChat } from './ChatProvider';
 import ConversationList from './ConversationList';
 import MessageDisplay from './MessageDisplay';

@@ -8,6 +8,9 @@ import React, {
 } from 'react';
 import type { ReactNode } from 'react';
 
+import { useLocation } from 'react-router-dom';
+
+
 import type {
   Conversation,
   Message,
@@ -27,7 +30,8 @@ import {
   searchChats as apiSearchChats,
   uploadConversationFile,
   listConversationFiles,
-  deleteConversationFile
+  deleteConversationFile,
+  createAndCompleteConversation
 } from '../api/chatAPI';
 
 import { useAuth } from '../../auth/hooks/useAuth';
@@ -50,6 +54,8 @@ interface ChatContextType {
   refreshAttachments: (conversationId: string) => Promise<void>;
   uploadConversationFiles: (conversationId: string, files: FileList | File[]) => Promise<void>;
   removeAttachment: (conversationId: string, attachmentId: string) => Promise<void>;
+
+  createAndComplete: (userInput: string) => Promise<void>;
 
   selectConversation: (id: string | null) => void;
   createConversation: (payload: ConversationCreatePayload) => Promise<Conversation | undefined>;
@@ -167,6 +173,15 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   useEffect(() => {
     fetchConversations();
   }, [fetchConversations]);
+
+  const location = useLocation();
+
+  useEffect(() => {
+    const state = location.state as { initialMessage?: string };
+    if (state?.initialMessage) {
+      fetchConversations(); // Refresh conversations after initial message
+    }
+  }, [location, fetchConversations]);
 
   useEffect(() => {
     fetchMessages();
@@ -324,6 +339,38 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedConversationId, isStreaming, handleApiError, fetchConversations, fetchMessages]);
 
+  const createAndComplete = useCallback(async (userInput: string) => {
+  if (isStreaming) return;
+  setLoading(true);
+  setError(null);
+  setIsStreaming(true);
+
+  try {
+    await createAndCompleteConversation(
+      userInput,
+      (chunk: string) => {
+        setStreamingContent((prev: string) => prev + chunk);
+      },
+      (error: Error) => {
+        handleApiError(error);
+        setIsStreaming(false);
+        setStreamingContent('');
+      },
+      async () => {
+        await fetchConversations();
+        setIsStreaming(false);
+        setStreamingContent('');
+      }
+    );
+  } catch (err) {
+    handleApiError(err);
+    setIsStreaming(false);
+    setStreamingContent('');
+  } finally {
+    setLoading(false);
+  }
+}, [isStreaming, handleApiError, fetchConversations]);
+
   const contextValue: ChatContextType = {
     conversations,
     selectedConversationId,
@@ -351,6 +398,8 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     refreshAttachments,
     uploadConversationFiles,
     removeAttachment,
+
+    createAndComplete,
   };
 
   if (!isAuthenticated && user === undefined) {

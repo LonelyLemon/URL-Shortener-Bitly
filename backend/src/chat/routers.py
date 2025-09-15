@@ -5,13 +5,16 @@ from datetime import datetime, timezone
 from fastapi import (
     APIRouter, 
     Form,
+    HTTPException,
+    Request,
     UploadFile,
     File,
     Query,
     Response, 
     Depends, 
-    status, 
+    status,
     )
+from fastapi import Request
 from fastapi.responses import StreamingResponse
 from typing import Annotated, AsyncGenerator, List, Dict
 from sqlalchemy.future import select
@@ -32,6 +35,7 @@ from src.chat.schemas import (
     MessageResponse,
     AttachmentResponse
     )
+from src.usage.models import UsageType
 
 
 chat_router = APIRouter(
@@ -172,6 +176,7 @@ async def delete_conversation_file(conversation_id: uuid.UUID,
 async def send_chat_message_and_get_completion(conversation_id: uuid.UUID,
                                                user_input: Annotated[str, Form()], 
                                                db: SessionDep,
+                                               request: Request,
                                                current_user: User = Depends(get_current_user)) -> StreamingResponse:
     # 1. Verify ownership of the conversation
     conversation_query = await db.execute(select(Conversation)
@@ -213,33 +218,32 @@ async def send_chat_message_and_get_completion(conversation_id: uuid.UUID,
         {"role": "user", "content": new_user_msg.content_text}
     )
 
-    # 5. Define the asynchronous generator to stream AI response and save to database
+    # 5. Gather OpenAI file attachment
+    att_rows = (await db.execute(
+        select(Attachment).where(Attachment.conversation_id == conversation_id)
+    )).scalars().all()
+    openai_attachments = [
+        {"file_id": a.openai_file_id, "tools": [{"type": "file_search"}]}
+        for a in att_rows
+    ] if att_rows else None
+    
+    # 6. Create 1 streaming session with attachments
+    stream, usage_info = await get_ai_response_streaming(
+        chat_history=ai_chat_history, 
+        openai_attachments=openai_attachments
+        )
+
     async def generate_bot_response_stream() -> AsyncGenerator[str, None]:
         full_bot_response = ""
         try:
-            # Attach any OpenAI files belonging to this conversation (enable File Search)
-            att_rows = (await db.execute(
-                select(Attachment).where(Attachment.conversation_id == conversation_id)
-                )).scalars().all()
-            openai_attachments = [
-                {"file_id": a.openai_file_id, "tools": [{"type": "file_search"}]}
-                for a in att_rows
-            ] if att_rows else None
-
-            # Call the AI service with the prepared chat history
-            async for chunk in get_ai_response_streaming(
-                chat_history=ai_chat_history,
-                openai_attachments=openai_attachments
-            ): 
+            async for chunk in stream:
                 full_bot_response += chunk
-                yield chunk 
-
+                yield chunk
         except Exception as e:
             print(f"Error during AI streaming or saving message: {e}")
-            # Yield an error message to the client
             yield f"Error from AI: {e}"
         finally:
-            # 6. After the stream completes (or an error occurs), save the full AI response to the database
+            # Lưu message AI như cũ
             new_ai_msg = Message(
                 conversation_id=conversation_id,
                 sender_type="ai",
@@ -249,13 +253,23 @@ async def send_chat_message_and_get_completion(conversation_id: uuid.UUID,
             await db.commit()
             await db.refresh(new_ai_msg)
 
-            # Update the conversation's `updated_at` timestamp
             conversation.updated_at = datetime.now(timezone.utc)
             db.add(conversation)
             await db.commit()
             await db.refresh(conversation)
 
-    # 7. Return StreamingResponse to the client
+            # Log usage cho end-user
+            if usage_info and usage_info["total_tokens"] > 0:
+                await request.app.state.arq_pool.enqueue_job(
+                    "log_usage",
+                    user_id=str(current_user.id),
+                    model="gpt-4o-mini",
+                    usage=usage_info,
+                    cost=usage_info["cost"],
+                    usage_type=UsageType.webapp.value,
+                    conversation_id=str(conversation_id),
+                )
+
     return StreamingResponse(generate_bot_response_stream(), media_type="text/event-stream")
 
 #Endpoint to rename conversation
@@ -347,3 +361,107 @@ async def search(db: SessionDep,
         "conversations": conversations, 
         "messages": messages
     }
+    
+    
+@chat_router.post(
+    "/createAndComplete",
+    response_class=StreamingResponse,
+    response_model=None
+)
+async def create_and_complete_conversation(
+    request: Request,
+    user_input: Annotated[str, Form()],
+    db: SessionDep,
+    current_user: User = Depends(get_current_user)
+) -> StreamingResponse:
+    # 1. Input validation
+    if not user_input or not user_input.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="User input cannot be empty"
+        )
+
+    try:
+        # 2. Create conversation with proper title
+        words = user_input.strip().split()
+        title = ' '.join(words[:5]) if words else "New Conversation"
+        if len(title) > 100:
+            title = title[:97] + "..."
+
+        # 3. Create and save new conversation
+        new_conversation = Conversation(
+            user_id=current_user.id,
+            title=title,
+            status="active"
+        )
+        db.add(new_conversation)
+        await db.commit()
+        await db.refresh(new_conversation)
+
+        # 4. Create and save user message
+        new_user_msg = Message(
+            conversation_id=new_conversation.id,
+            sender_type="user",
+            content_text=user_input
+        )
+        db.add(new_user_msg)
+        await db.commit()
+        await db.refresh(new_user_msg)
+
+        # 5. Prepare chat history
+        ai_chat_history = [
+            {"role": "system", "content": "You are a helpful assistant."},
+            {"role": "user", "content": user_input}
+        ]
+
+        # 6. Lấy stream và usage_info từ service
+        stream, usage_info = await get_ai_response_streaming(chat_history=ai_chat_history)
+
+        # 7. Stream generator function
+        async def generate_bot_response_stream() -> AsyncGenerator[str, None]:
+            full_bot_response = ""
+            try:
+                async for chunk in stream:
+                    full_bot_response += chunk
+                    yield chunk
+            except Exception as e:
+                error_msg = f"Error during AI streaming: {str(e)}"
+                yield error_msg
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail=error_msg
+                )
+            finally:
+                if full_bot_response:
+                    new_ai_msg = Message(
+                        conversation_id=new_conversation.id,
+                        sender_type="ai",
+                        content_text=full_bot_response
+                    )
+                    db.add(new_ai_msg)
+                    await db.commit()
+                    await db.refresh(new_ai_msg)
+
+                # Log usage cho end-user
+                if usage_info and usage_info["total_tokens"] > 0:
+                    await request.app.state.arq_pool.enqueue_job(
+                        "log_usage",
+                        user_id=str(current_user.id),
+                        model="gpt-4o-mini",
+                        usage=usage_info,
+                        cost=usage_info["cost"],
+                        usage_type=UsageType.webapp.value,
+                        conversation_id=str(new_conversation.id),
+                    )
+
+        # 8. Return streaming response
+        return StreamingResponse(
+            generate_bot_response_stream(),
+            media_type="text/event-stream"
+        )
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to process request: {str(e)}"
+        )

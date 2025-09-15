@@ -173,3 +173,49 @@ export const deleteConversationFile = async (conversationId: string, attachmentI
   });
   if (response.status < 200 || response.status >= 300) throw new Error(`Delete file failed: ${response.statusText}`);
 };
+
+
+export const createAndCompleteConversation = async (
+  userInput: string,
+  onNewChunk: (chunk: string) => void,
+  onError: (error: Error) => void,
+  onComplete: () => void
+) => {
+  try {
+    const formData = new FormData();
+    formData.append('user_input', userInput);
+
+    const token = getAuthToken();
+    if (!token) {
+      throw new Error("Authentication token is missing.");
+    }
+
+    const response = await fetch(`${API_BASE_URL}${CHAT_API_PATH}/createAndComplete`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${token}`,
+      },
+      body: formData,
+    });
+
+    if (!response.ok || !response.body) {
+      const errorBody = await response.text();
+      throw new Error(`HTTP error! status: ${response.status}. Details: ${errorBody}`);
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let done = false;
+
+    while (!done) {
+      const { value, done: readerDone } = await reader.read();
+      done = readerDone;
+      const chunk = decoder.decode(value, { stream: !done });
+      onNewChunk(chunk);
+    }
+    onComplete();
+  } catch (error: any) {
+    console.error("Error in createAndComplete:", error);
+    onError(error);
+  }
+};

@@ -1,16 +1,38 @@
+import tiktoken
 from openai import AsyncOpenAI
-from typing import AsyncGenerator, Dict, List, Optional
+from typing import AsyncGenerator, Dict, List, Optional, Tuple
 from uuid import uuid4
 
 from src.core.config import settings
 
 client = AsyncOpenAI(api_key=settings.OPENAI_API_KEY)
 
-async def get_ai_response_streaming(chat_history: List[Dict[str, str]],
-                                    model: str = "gpt-4o-mini",
-                                    openai_attachments: Optional[List[Dict]] = None) -> AsyncGenerator[str, None]:
-    # input_payload = [{"role": msg["role"], "content": msg["content"]} for msg in chat_history]
-    input_payload = []
+PRICING_WEBAPP = {
+    "gpt-4o-mini": {"prompt": 0.15 / 1_000_000, "completion": 0.60 / 1_000_000},
+    # "gpt-4o": {"prompt": 5.00 / 1_000_000, "completion": 15.00 / 1_000_000},
+}
+
+def count_tokens(messages: List[Dict[str, str]], model: str) -> int:
+    try:
+        enc = tiktoken.encoding_for_model(model)
+    except Exception:
+        enc = tiktoken.get_encoding("cl100k_base")
+    total_tokens = 0
+    for msg in messages:
+        total_tokens += len(enc.encode(msg.get("content", "") or ""))
+    return total_tokens
+
+async def get_ai_response_streaming(
+    chat_history: List[Dict[str, str]],
+    model: str = "gpt-4o-mini",
+    openai_attachments: Optional[List[Dict]] = None
+) -> Tuple[AsyncGenerator[str, None], dict]:
+    """
+    Returns (async text generator, usage_info).
+    The generator yields plain text deltas from the OpenAI Responses streaming API.
+    """
+    # Build payload with a helpful system nudge for file_search
+    input_payload: List[Dict[str, str]] = []
     input_payload.extend({"role": m["role"], "content": m["content"]} for m in chat_history)
     input_payload.insert(0, {
         "role": "system",
@@ -20,22 +42,21 @@ async def get_ai_response_streaming(chat_history: List[Dict[str, str]],
         ),
     })
 
+    # Collect file IDs for vector store (File Search)
     file_ids: List[str] = []
-
     if openai_attachments:
         for item in openai_attachments:
             if isinstance(item, dict) and item.get("file_id"):
                 file_ids.append(item["file_id"])
 
     vector_store_id: Optional[str] = None
-
     if file_ids:
         vs = await client.vector_stores.create(
             name=f"conv-session-{uuid4()}",
             expires_after={"anchor": "last_active_at", "days": 1},
         )
         vector_store_id = vs.id
-
+        # Block until files are indexed
         await client.vector_stores.file_batches.create_and_poll(
             vector_store_id=vector_store_id,
             file_ids=file_ids,
@@ -45,21 +66,47 @@ async def get_ai_response_streaming(chat_history: List[Dict[str, str]],
     if vector_store_id:
         tools = [{"type": "file_search", "vector_store_ids": [vector_store_id]}]
 
-    try:
-        stream = await client.responses.create(
-            model=model,
-            input=input_payload,
-            temperature=0.6,
-            tools=tools,
-            tool_choice="auto",
-            stream=True,
-        )
-        async with stream as events:
-            async for event in events:
-                if event.type == "response.output_text.delta":
-                    yield event.delta
-                elif event.type == "response.error":
-                    yield f"Error from AI service: {event.error.type}: {event.error.message}"
-    except Exception as e:
-        print(f"Error in get_ai_response_streaming: {e}")
-        yield f"Error from AI service: {e}"
+    usage_info = {
+        "prompt_tokens": count_tokens(input_payload, model),
+        "completion_tokens": 0,
+        "total_tokens": 0,
+        "cost": 0.0,
+    }
+
+    async def generator() -> AsyncGenerator[str, None]:
+        nonlocal usage_info
+        full_output = ""
+        try:
+            stream = await client.responses.create(
+                model=model,
+                input=input_payload,
+                temperature=0.6,
+                tools=tools,
+                tool_choice="auto",
+                stream=True,
+            )
+            async with stream as events:
+                async for event in events:
+                    if event.type == "response.output_text.delta":
+                        delta = event.delta or ""
+                        full_output += delta
+                        yield delta
+                    elif event.type == "response.error":
+                        err = f"Error from AI service: {event.error.type}: {event.error.message}"
+                        yield err
+        except Exception as e:
+            yield f"Error from AI service: {e}"
+        finally:
+            # Approximate completion tokens from the full output
+            usage_info["completion_tokens"] = count_tokens(
+                [{"role": "assistant", "content": full_output}],
+                model
+            )
+            usage_info["total_tokens"] = usage_info["prompt_tokens"] + usage_info["completion_tokens"]
+            price = PRICING_WEBAPP.get(model, PRICING_WEBAPP["gpt-4o-mini"])
+            usage_info["cost"] = (
+                usage_info["prompt_tokens"] * price["prompt"] +
+                usage_info["completion_tokens"] * price["completion"]
+            )
+
+    return generator(), usage_info
