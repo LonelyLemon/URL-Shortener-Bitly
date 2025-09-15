@@ -28,6 +28,7 @@ import {
   getMessagesByConversationId,
   streamChatCompletion,
   searchChats as apiSearchChats,
+
   uploadConversationFile,
   listConversationFiles,
   deleteConversationFile,
@@ -50,10 +51,12 @@ interface ChatContextType {
   searchLoading: boolean;
   searchResults: SearchResponse | null;
 
+
   attachments: Attachment[];
   refreshAttachments: (conversationId: string) => Promise<void>;
   uploadConversationFiles: (conversationId: string, files: FileList | File[]) => Promise<void>;
   removeAttachment: (conversationId: string, attachmentId: string) => Promise<void>;
+
 
   createAndComplete: (userInput: string) => Promise<void>;
 

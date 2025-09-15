@@ -30,6 +30,18 @@ const ChatPage: React.FC = () => {
   const [showFiles, setShowFiles] = useState(false);
 
   useEffect(() => {
+    if (conversationId) {
+      selectConversation(conversationId);
+    } else {
+      selectConversation(null);
+      if (conversations.length > 0) {
+        selectConversation(conversations[0].id);
+      }
+    }
+
+  }, [conversationId, selectConversation, conversations]);
+
+  useEffect(() => {
     if (chatHistoryRef.current) {
       chatHistoryRef.current.scrollTop = chatHistoryRef.current.scrollHeight;
     }
