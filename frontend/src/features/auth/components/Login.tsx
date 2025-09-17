@@ -28,12 +28,27 @@ const Login: React.FC = () => {
         setError('');
         try {
             const data = await login({ email: email.trim().toLowerCase(), password });
-            if (data.otp_required && data.user_id) {
+            if ("otp_required" in data && data.otp_required && data.user_id) {
                 setUserId(data.user_id);
                 setOtpOpen(true);
-            } else {
-                setError("Unexpected login response. Please try again.")
+                return;
             }
+            if ("access_token" in data && "refresh_token" in data) {
+                authLogin(data.access_token, data.refresh_token, {
+                    user_id: "",
+                    email: email.trim().toLowerCase(),
+                    username: "",
+                });
+                const userData = await getUser();
+                authLogin(data.access_token, data.refresh_token, {
+                    user_id: userData.user_id,
+                    email: userData.email,
+                    username: userData.username,
+                });
+                navigate("/");
+                return;
+            }
+            setError("Unexpected login response. Please try again.");
         } catch {
             setError('Invalid email or password !');
         }

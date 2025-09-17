@@ -1,6 +1,7 @@
 import { Routes, Route } from 'react-router-dom';
 
 import { ChatProvider } from '../features/chat/components/ChatProvider'; 
+import { APIKeyProvider } from '../features/apikeys/components/apikeyProvider';
 import ProtectedRoute from '../components/ProtectedRoute';
 import Navbar from '../components/Navbar';
 // import Home from '../components/Home';
@@ -10,7 +11,10 @@ import AccountManagement from '../features/user/components/AccountManagement';
 import ResetPassword from '../features/auth/components/ResetPassword';
 import VerifyEmail from '../features/user/components/VerifyEmail';
 import ChatPage from '../features/chat/components/ChatPage'; 
+import APIKeyPage from '../features/apikeys/components/apikeyPage';
 import Home from './Home';
+import { UsageProvider } from '../features/usage/components/usageProvider';
+import UsagePage from '../features/usage/components/usagePage';
 
 function App() {
     return (
@@ -28,6 +32,29 @@ function App() {
                         </ProtectedRoute>
                     } 
                 />
+                
+                <Route 
+                    path='/usage'
+                    element={
+                        <ProtectedRoute>
+                            <UsageProvider>
+                                <UsagePage/>
+                            </UsageProvider>
+                        </ProtectedRoute>
+                    }
+                />
+
+                <Route
+                    path='/apikeys'
+                    element={
+                        <ProtectedRoute>
+                            <APIKeyProvider>
+                                <APIKeyPage/>
+                            </APIKeyProvider>
+                        </ProtectedRoute>
+                    }
+                />
+
                 <Route 
                     path="/chat"
                     element={

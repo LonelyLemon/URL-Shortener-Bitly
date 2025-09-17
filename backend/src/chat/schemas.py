@@ -1,6 +1,8 @@
 import uuid
+
 from datetime import datetime
 from pydantic import BaseModel, Field
+from typing import Optional
 
 class ChatCompletionMessageBase(BaseModel):
     content: str
@@ -54,9 +56,16 @@ class MessageResponse(MessageBase):
 
     class Config:
         from_attributes = True
-        
 
+class AttachmentResponse(BaseModel):
+    id: uuid.UUID = Field(description="Attachment id")
+    conversation_id: uuid.UUID
+    openai_file_id: str
+    filename: str
+    mime_type: Optional[str] = None
+    size_bytes: Optional[int] = None
+    created_at: datetime
+    updated_at: datetime
 
-
-
-
+    class Config:
+        from_attributes = True

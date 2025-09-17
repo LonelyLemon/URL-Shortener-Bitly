@@ -17,6 +17,7 @@ import type {
   ConversationCreatePayload,
   CompletionRequestPayload,
   SearchResponse,
+  Attachment
 } from '../types/chatTypes';
 
 import {
@@ -27,6 +28,10 @@ import {
   getMessagesByConversationId,
   streamChatCompletion,
   searchChats as apiSearchChats,
+
+  uploadConversationFile,
+  listConversationFiles,
+  deleteConversationFile,
   createAndCompleteConversation
 } from '../api/chatAPI';
 
@@ -45,6 +50,13 @@ interface ChatContextType {
   searchQuery: string;
   searchLoading: boolean;
   searchResults: SearchResponse | null;
+
+
+  attachments: Attachment[];
+  refreshAttachments: (conversationId: string) => Promise<void>;
+  uploadConversationFiles: (conversationId: string, files: FileList | File[]) => Promise<void>;
+  removeAttachment: (conversationId: string, attachmentId: string) => Promise<void>;
+
 
   createAndComplete: (userInput: string) => Promise<void>;
 
@@ -84,6 +96,8 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [searchLoading, setSearchLoading] = useState<boolean>(false);
   const [searchResults, setSearchResults] = useState<SearchResponse | null>(null);
+
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
 
   const isInitialLoadRef = useRef(true);
 
@@ -175,6 +189,54 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   useEffect(() => {
     fetchMessages();
   }, [fetchMessages]);
+
+  const refreshAttachments = useCallback(async (conversationId: string) => {
+    if (!conversationId) { setAttachments([]); return; }
+    try {
+      const rows = await listConversationFiles(conversationId);
+      setAttachments(rows);
+    } catch (err) {
+      handleApiError(err);
+      setAttachments([]);
+    }
+  }, [handleApiError]);
+
+  useEffect(() => {
+    if (selectedConversationId) {
+      refreshAttachments(selectedConversationId);
+    } else {
+      setAttachments([]);
+    }
+  }, [selectedConversationId, refreshAttachments]);
+
+  const uploadConversationFiles = useCallback(async (conversationId: string, files: FileList | File[]) => {
+    if (!conversationId) return;
+    setLoading(true);
+    try {
+      const arr = Array.from(files);
+      for (const f of arr) {
+        await uploadConversationFile(conversationId, f);
+      }
+      await refreshAttachments(conversationId);
+    } catch (err) {
+      handleApiError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [handleApiError, refreshAttachments]);
+
+  const removeAttachment = useCallback(async (conversationId: string, attachmentId: string) => {
+    if (!conversationId) return;
+    setLoading(true);
+    try {
+      await deleteConversationFile(conversationId, attachmentId);
+      await refreshAttachments(conversationId);
+    } catch (err) {
+      handleApiError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [handleApiError, refreshAttachments]);
 
   const createConversation = useCallback(async (payload: ConversationCreatePayload) => {
     try {
@@ -334,6 +396,11 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     runSearch,
     clearSearch,
+
+    attachments,
+    refreshAttachments,
+    uploadConversationFiles,
+    removeAttachment,
 
     createAndComplete,
   };

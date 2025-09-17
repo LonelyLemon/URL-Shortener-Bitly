@@ -1,8 +1,15 @@
 services:
+  redis:
+    image: redis:latest
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    networks: [app]
+
   db:
     image: postgres:16.9
-    ports:
-      - "5432:5432"
+    restart: unless-stopped
     volumes:
       - postgres_data:/var/lib/postgresql/data
     env_file:
@@ -18,16 +25,35 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+    restart: unless-stopped
     expose:
       - 8000
     volumes:
-      - ./backend:/app/backend
+      - ./backend:/app
     env_file:
       - .env
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_started
     networks: [app]
+
+  arq-worker:
+    build: ./backend
+    restart: unless-stopped
+    command: ["uv", "run", "arq", "src.core.arq_worker.WorkerSettings"]
+    depends_on:
+      - redis
+    environment:
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_DB=0
+    env_file:
+      - .env
+    networks: [app]
+    volumes:
+      - ./backend:/app
 
   frontend:
     build:
@@ -45,6 +71,7 @@ services:
 
   nginx:
     image: nginx:1.27-alpine
+    restart: unless-stopped
     depends_on:
       - backend
       - frontend
@@ -71,3 +98,4 @@ networks:
 
 volumes:
   postgres_data:
+  redis-data:

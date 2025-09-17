@@ -1,41 +1,41 @@
-import json
-import uuid
-import re
-import asyncio
+import json, uuid, re, io, asyncio
 
+from openai import AsyncOpenAI
 from datetime import datetime, timezone
 from fastapi import (
     APIRouter, 
-    Request, 
     Form,
+    HTTPException,
+    Request,
+    UploadFile,
+    File,
     Query,
     Response, 
     Depends, 
-    status, 
-    HTTPException
+    status,
     )
+from fastapi import Request
 from fastapi.responses import StreamingResponse
 from typing import Annotated, AsyncGenerator, List, Dict
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.sql import func, text
 from sqlalchemy import desc, or_, and_
 
 from src.core.database import SessionDep
 from src.core.exceptions import InvalidConversation, EmptyQueryException
+from src.core.config import settings
 from src.auth.dependencies import get_current_user
 from src.users.models import User
 
-from src.chat.models import Conversation, Message
+from src.chat.models import Conversation, Message, Attachment
 from src.chat.services import get_ai_response_streaming
 from src.chat.schemas import (
-    ConversationCreate, 
-    MessageCreate, 
+    ConversationCreate,
     ConversationResponse, 
-    MessageResponse, 
-    ChatCompletionMessageBase, 
-    ChatCompletionPayload
+    MessageResponse,
+    AttachmentResponse
     )
+from src.usage.models import UsageType
 
 
 chat_router = APIRouter(
@@ -45,81 +45,152 @@ chat_router = APIRouter(
 
 
 @chat_router.post("/createConversation", response_model=ConversationResponse, status_code=status.HTTP_201_CREATED)
-async def create_new_conversation(
-    conversation_create: ConversationCreate,
-    db: SessionDep,
-    current_user: User = Depends(get_current_user)
-):
+async def create_new_conversation(conversation_create: ConversationCreate,
+                                  db: SessionDep,
+                                  current_user: User = Depends(get_current_user)):
     new_conversation = Conversation(
         user_id=current_user.id,
         title=conversation_create.title,
         status=conversation_create.status
     )
+
     db.add(new_conversation)
     await db.commit()
     await db.refresh(new_conversation)
+
     return new_conversation
 
 
 @chat_router.get("/", response_model=List[ConversationResponse])
-async def get_conversations(
-    db: SessionDep,
-    current_user: User = Depends(get_current_user)
-):
+async def get_conversations(db: SessionDep,
+                            current_user: User = Depends(get_current_user)):
     result = await db.execute(
         select(Conversation).where(Conversation.user_id == current_user.id).order_by(desc(Conversation.created_at))
     )
     conversations = result.scalars().all()
+
     return [ConversationResponse.model_validate(conv) for conv in conversations]
 
 
 @chat_router.get("/{conversation_id}/messages", response_model=List[MessageResponse])
-async def get_conversation_messages(
-    conversation_id: uuid.UUID,
-    db: SessionDep,
-    current_user: User = Depends(get_current_user)
-):
-    conversation_query = await db.execute(
-        select(Conversation).where(Conversation.id == conversation_id, Conversation.user_id == current_user.id)
-    )
+async def get_conversation_messages(conversation_id: uuid.UUID,
+                                    db: SessionDep,
+                                    current_user: User = Depends(get_current_user)):
+    conversation_query = await db.execute(select(Conversation)
+                                          .where(Conversation.id == conversation_id, 
+                                                 Conversation.user_id == current_user.id))
+    
     conversation = conversation_query.scalar_one_or_none()
     
     if not conversation:
         raise InvalidConversation()
-    messages_query = await db.execute(
-        select(Message).where(Message.conversation_id == conversation_id).order_by(desc(Message.created_at))
-    )
+    messages_query = await db.execute(select(Message)
+                                      .where(Message.conversation_id == conversation_id)
+                                      .order_by(desc(Message.created_at)))
     messages = messages_query.scalars().all()
+
     return [MessageResponse.model_validate(msg) for msg in messages]
 
 
-@chat_router.post(
-    "/{conversation_id}/completion",
-    response_class=StreamingResponse,
-    response_model=None 
-)
-async def send_chat_message_and_get_completion(
-    conversation_id: uuid.UUID,
-    user_input: Annotated[str, Form()], # User's message as form data
-    db: SessionDep,
-    current_user: User = Depends(get_current_user)
-) -> StreamingResponse:
+@chat_router.post("/{conversation_id}/files", response_model=AttachmentResponse, status_code=status.HTTP_201_CREATED)
+async def upload_file_to_conversation(conversation_id: uuid.UUID,
+                                      db: SessionDep,
+                                      current_user: User = Depends(get_current_user),
+                                      file: UploadFile = File(...)):
+    conv = (await db.execute(select(Conversation)
+                             .where(Conversation.id == conversation_id, Conversation.user_id == current_user.id))
+            ).scalar_one_or_none()
+    
+    if not conv:
+        raise InvalidConversation()
+    
+    oai = AsyncOpenAI(api_key=settings.OPENAI_API_KEY)
+    # Upload to OpenAI for File Search
+    raw = await file.read()
+    buf = io.BytesIO(raw)
+
+    # The SDK infers filename from the 'name' attribute on the file-like object
+    buf.name = file.filename
+    up = await oai.files.create(file=buf, purpose="assistants")
+    att = Attachment(conversation_id=conversation_id,
+                     openai_file_id=up.id,
+                     filename=getattr(up, "filename", file.filename),
+                     mime_type=file.content_type,
+                     size_bytes=getattr(up, "bytes", getattr(up, "size", None)))
+    db.add(att)
+    await db.commit(); await db.refresh(att)
+    return AttachmentResponse.model_validate(att)
+
+
+@chat_router.get("/{conversation_id}/files", response_model=List[AttachmentResponse])
+async def list_conversation_files(conversation_id: uuid.UUID,
+                                  db: SessionDep,
+                                  current_user: User = Depends(get_current_user)):
+    conv = (await db.execute(select(Conversation)
+                             .where(Conversation.id == conversation_id, Conversation.user_id == current_user.id))
+            ).scalar_one_or_none()
+    
+    if not conv:
+        raise InvalidConversation()
+    
+    rows = (await db.execute(select(Attachment)
+                             .where(Attachment.conversation_id == conversation_id)
+                             .order_by(desc(Attachment.created_at)))
+            ).scalars().all()
+    return [AttachmentResponse.model_validate(x) for x in rows]
+
+
+@chat_router.delete("/{conversation_id}/files/{attachment_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_conversation_file(conversation_id: uuid.UUID,
+                                   attachment_id: uuid.UUID,
+                                   db: SessionDep,
+                                   current_user: User = Depends(get_current_user)):
+    conv = (await db.execute(select(Conversation)
+                             .where(Conversation.id == conversation_id, Conversation.user_id == current_user.id))
+            ).scalar_one_or_none()
+    
+    if not conv:
+        raise InvalidConversation()
+    
+    att = (await db.execute(select(Attachment)
+                            .where(Attachment.id == attachment_id, Attachment.conversation_id == conversation_id))
+            ).scalar_one_or_none()
+    
+    if not att:
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+    # Try remote delete; ignore failures
+    try:
+        from openai import AsyncOpenAI
+        from src.core.config import settings
+        oai = AsyncOpenAI(api_key=settings.OPENAI_API_KEY)
+        await oai.files.delete(att.openai_file_id)
+    except Exception:
+        pass
+
+    await db.delete(att); await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@chat_router.post("/{conversation_id}/completion", response_class=StreamingResponse, response_model=None )
+async def send_chat_message_and_get_completion(conversation_id: uuid.UUID,
+                                               user_input: Annotated[str, Form()], 
+                                               db: SessionDep,
+                                               request: Request,
+                                               current_user: User = Depends(get_current_user)) -> StreamingResponse:
     # 1. Verify ownership of the conversation
-    conversation_query = await db.execute(
-        select(Conversation)
-        .where(Conversation.id == conversation_id, Conversation.user_id == current_user.id)
-    )
+    conversation_query = await db.execute(select(Conversation)
+                                          .where(Conversation.id == conversation_id, Conversation.user_id == current_user.id))
     conversation = conversation_query.scalar_one_or_none()
 
     if not conversation:
         raise InvalidConversation()
 
     # 2. Load the full chat history from the database for this conversation to provide AI context
-    messages_query = await db.execute(
-        select(Message)
-        .where(Message.conversation_id == conversation_id)
-        .order_by(Message.created_at)
-    )
+    messages_query = await db.execute(select(Message)
+                                      .where(Message.conversation_id == conversation_id)
+                                      .order_by(Message.created_at))
+    
     db_messages = messages_query.scalars().all()
 
     # 3. Add the new user message to the database
@@ -128,6 +199,7 @@ async def send_chat_message_and_get_completion(
         sender_type="user",
         content_text=user_input
     )
+
     db.add(new_user_msg)
     await db.commit() 
     await db.refresh(new_user_msg) 
@@ -146,21 +218,32 @@ async def send_chat_message_and_get_completion(
         {"role": "user", "content": new_user_msg.content_text}
     )
 
-    # 5. Define the asynchronous generator to stream AI response and save to database
+    # 5. Gather OpenAI file attachment
+    att_rows = (await db.execute(
+        select(Attachment).where(Attachment.conversation_id == conversation_id)
+    )).scalars().all()
+    openai_attachments = [
+        {"file_id": a.openai_file_id, "tools": [{"type": "file_search"}]}
+        for a in att_rows
+    ] if att_rows else None
+    
+    # 6. Create 1 streaming session with attachments
+    stream, usage_info = await get_ai_response_streaming(
+        chat_history=ai_chat_history, 
+        openai_attachments=openai_attachments
+        )
+
     async def generate_bot_response_stream() -> AsyncGenerator[str, None]:
         full_bot_response = ""
         try:
-            # Call the AI service with the prepared chat history
-            async for chunk in get_ai_response_streaming(chat_history=ai_chat_history): 
+            async for chunk in stream:
                 full_bot_response += chunk
-                yield chunk 
-
+                yield chunk
         except Exception as e:
             print(f"Error during AI streaming or saving message: {e}")
-            # Yield an error message to the client
             yield f"Error from AI: {e}"
         finally:
-            # 6. After the stream completes (or an error occurs), save the full AI response to the database
+            # Lưu message AI như cũ
             new_ai_msg = Message(
                 conversation_id=conversation_id,
                 sender_type="ai",
@@ -170,13 +253,23 @@ async def send_chat_message_and_get_completion(
             await db.commit()
             await db.refresh(new_ai_msg)
 
-            # Update the conversation's `updated_at` timestamp
             conversation.updated_at = datetime.now(timezone.utc)
             db.add(conversation)
             await db.commit()
             await db.refresh(conversation)
 
-    # 7. Return StreamingResponse to the client
+            # Log usage cho end-user
+            if usage_info and usage_info["total_tokens"] > 0:
+                await request.app.state.arq_pool.enqueue_job(
+                    "log_usage",
+                    user_id=str(current_user.id),
+                    model="gpt-4o-mini",
+                    usage=usage_info,
+                    cost=usage_info["cost"],
+                    usage_type=UsageType.webapp.value,
+                    conversation_id=str(conversation_id),
+                )
+
     return StreamingResponse(generate_bot_response_stream(), media_type="text/event-stream")
 
 #Endpoint to rename conversation
@@ -276,6 +369,7 @@ async def search(db: SessionDep,
     response_model=None
 )
 async def create_and_complete_conversation(
+    request: Request,
     user_input: Annotated[str, Form()],
     db: SessionDep,
     current_user: User = Depends(get_current_user)
@@ -320,11 +414,14 @@ async def create_and_complete_conversation(
             {"role": "user", "content": user_input}
         ]
 
-        # 6. Stream generator function
+        # 6. Lấy stream và usage_info từ service
+        stream, usage_info = await get_ai_response_streaming(chat_history=ai_chat_history)
+
+        # 7. Stream generator function
         async def generate_bot_response_stream() -> AsyncGenerator[str, None]:
             full_bot_response = ""
             try:
-                async for chunk in get_ai_response_streaming(chat_history=ai_chat_history):
+                async for chunk in stream:
                     full_bot_response += chunk
                     yield chunk
             except Exception as e:
@@ -343,8 +440,21 @@ async def create_and_complete_conversation(
                     )
                     db.add(new_ai_msg)
                     await db.commit()
+                    await db.refresh(new_ai_msg)
 
-        # 7. Return streaming response
+                # Log usage cho end-user
+                if usage_info and usage_info["total_tokens"] > 0:
+                    await request.app.state.arq_pool.enqueue_job(
+                        "log_usage",
+                        user_id=str(current_user.id),
+                        model="gpt-4o-mini",
+                        usage=usage_info,
+                        cost=usage_info["cost"],
+                        usage_type=UsageType.webapp.value,
+                        conversation_id=str(new_conversation.id),
+                    )
+
+        # 8. Return streaming response
         return StreamingResponse(
             generate_bot_response_stream(),
             media_type="text/event-stream"

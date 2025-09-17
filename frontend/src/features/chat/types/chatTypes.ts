@@ -71,3 +71,14 @@ export interface SearchResponse {
   conversations: SearchConversationHit[];
   messages: SearchMessageHit[];
 }
+
+export interface Attachment {
+  id: string;
+  conversation_id: string;
+  openai_file_id: string;
+  filename: string;
+  mime_type?: string | null;
+  size_bytes?: number | null;
+  created_at: string;
+  updated_at: string;
+}
