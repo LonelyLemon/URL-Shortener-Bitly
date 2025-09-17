@@ -37,7 +37,11 @@ api.interceptors.request.use(async (config) => {
     return config;
 });
 
-export const login = async (payload: LoginCredentials): Promise<{ otp_required: boolean; user_id: string}> => {
+export type LoginResponse = 
+  | { otp_required: true; user_id: string }
+  | { access_token: string; refresh_token: string; token_type: "bearer" };
+
+export const login = async (payload: LoginCredentials): Promise<LoginResponse> => {
     const formData = new URLSearchParams();
     formData.set('username', payload.email.trim().toLowerCase());
     formData.set('password', payload.password);
@@ -46,7 +50,7 @@ export const login = async (payload: LoginCredentials): Promise<{ otp_required: 
             'Content-Type': 'application/x-www-form-urlencoded',
         },
     });
-    return response.data;
+    return response.data as LoginResponse;
 };
 
 export const loginVerify = async (payload: LoginVerify): Promise<{ access_token: string; refresh_token: string; token_type: "bearer" }> => {

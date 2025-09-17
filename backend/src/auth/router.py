@@ -57,7 +57,7 @@ async def login(request: Request,
         return {"access_token": access_token, "refresh_token": refresh_token, "token_type": "bearer"}
 
     code = f"{uuid.uuid4().int % 1_000_000:06d}"
-    redis = await create_pool(RedisSettings(host="127.0.0.1", port=6379))
+    redis = await create_pool(RedisSettings(host = settings.REDIS_HOST, port = settings.REDIS_PORT))
     key = f"login_otp:{user.id}"
     await redis.setex(key, 5 * 60, code)
     await redis.enqueue_job("send_login_otp_email", user.email, code)
@@ -72,7 +72,7 @@ async def login_verify(request: Request,
                        user_id: str = Body(...),
                        code: str = Body(...),
                        remember: bool = Body(...)):
-    redis = await create_pool(RedisSettings(host="127.0.0.1", port=6379))
+    redis = await create_pool(RedisSettings(host = settings.REDIS_HOST, port = settings.REDIS_PORT))
     key = f"login_otp:{user_id}"
     stored = await redis.get(key)
     if not stored:

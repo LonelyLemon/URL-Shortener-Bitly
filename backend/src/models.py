@@ -1,7 +1,7 @@
 from src.core.base_model import Base
 from src.users.models import User
 from src.apikeys.models import APIKey
-from src.chat.models import Conversation, Message
+from src.chat.models import Conversation, Attachment, Message
 from src.usage.models import UsageLog
 
 from sqlalchemy.orm import relationship, Mapped
