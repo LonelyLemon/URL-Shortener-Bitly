@@ -3,7 +3,7 @@ from src.users.models import User
 from src.apikeys.models import APIKey
 from src.chat.models import Conversation, Attachment, Message
 from src.usage.models import UsageLog
-from src.subscriptions.models import Plan, UserSubscription, PlanFeature
+from src.subscriptions.models import Plan, UserSubscription
 
 from sqlalchemy.orm import relationship, Mapped
 
@@ -28,9 +28,7 @@ UsageLog.conversation = relationship("Conversation", back_populates="usage_logs"
 
 # Subscription relationships
 Plan.subscriptions = relationship("UserSubscription", back_populates="plan")
-Plan.features = relationship("PlanFeature", back_populates="plan", order_by="PlanFeature.display_order")
 
 UserSubscription.user = relationship("User", back_populates="subscription")
 UserSubscription.plan = relationship("Plan", back_populates="subscriptions")
 
-PlanFeature.plan = relationship("Plan", back_populates="features")
