@@ -1,8 +1,8 @@
 """init
 
-Revision ID: 71021bedc772
+Revision ID: 781b6b3904de
 Revises: 
-Create Date: 2025-09-17 04:57:16.119103
+Create Date: 2025-09-18 02:51:50.369120
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision: str = '71021bedc772'
+revision: str = '781b6b3904de'
 down_revision: Union[str, Sequence[str], None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -25,18 +25,15 @@ def upgrade() -> None:
     sa.Column('name', sa.String(length=100), nullable=False),
     sa.Column('plan_type', sa.Enum('FREE', 'BASIC', 'PRO', 'ENTERPRISE', name='plantype'), nullable=False),
     sa.Column('description', sa.Text(), nullable=True),
-    sa.Column('price_monthly', sa.Float(), nullable=False),
-    sa.Column('price_yearly', sa.Float(), nullable=False),
-    sa.Column('api_calls_limit', sa.Integer(), nullable=False),
+    sa.Column('price_monthly', sa.DECIMAL(precision=10, scale=2), nullable=False),
+    sa.Column('price_yearly', sa.DECIMAL(precision=10, scale=2), nullable=False),
+    sa.Column('api_calls_limit', sa.Integer(), nullable=True),
     sa.Column('webapp_usage_limit', sa.Integer(), nullable=True),
-    sa.Column('monthly_cost_limit', sa.Float(), nullable=True),
+    sa.Column('monthly_cost_limit', sa.DECIMAL(precision=10, scale=2), nullable=True),
     sa.Column('api_keys_limit', sa.Integer(), nullable=False),
     sa.Column('rate_limit_per_minute', sa.Integer(), nullable=False),
     sa.Column('is_active', sa.Boolean(), nullable=False),
     sa.Column('sort_order', sa.Integer(), nullable=False),
-    sa.Column('stripe_product_id', sa.String(length=100), nullable=True),
-    sa.Column('stripe_price_monthly_id', sa.String(length=100), nullable=True),
-    sa.Column('stripe_price_yearly_id', sa.String(length=100), nullable=True),
     sa.Column('id', sa.Uuid(), nullable=False),
     sa.Column('created_at', sa.TIMESTAMP(timezone=True), nullable=False),
     sa.Column('updated_at', sa.TIMESTAMP(timezone=True), nullable=False),
@@ -84,42 +81,24 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('id', name=op.f('conversations_pkey'))
     )
     op.create_index(op.f('conversations_id_idx'), 'conversations', ['id'], unique=False)
-    op.create_table('plan_features',
-    sa.Column('plan_id', sa.Uuid(), nullable=False),
-    sa.Column('feature_key', sa.String(length=100), nullable=False),
-    sa.Column('feature_name', sa.String(length=200), nullable=False),
-    sa.Column('feature_value', sa.String(length=500), nullable=True),
-    sa.Column('is_enabled', sa.Boolean(), nullable=False),
-    sa.Column('display_order', sa.Integer(), nullable=False),
-    sa.Column('id', sa.Uuid(), nullable=False),
-    sa.Column('created_at', sa.TIMESTAMP(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.TIMESTAMP(timezone=True), nullable=False),
-    sa.ForeignKeyConstraint(['plan_id'], ['plans.id'], name=op.f('plan_features_plan_id_fkey')),
-    sa.PrimaryKeyConstraint('id', name=op.f('plan_features_pkey'))
-    )
-    op.create_index(op.f('plan_features_id_idx'), 'plan_features', ['id'], unique=False)
     op.create_table('user_subscriptions',
     sa.Column('user_id', sa.Uuid(), nullable=False),
     sa.Column('plan_id', sa.Uuid(), nullable=False),
-    sa.Column('status', sa.Enum('ACTIVE', 'CANCELLED', 'PAST_DUE', 'UNPAID', 'TRIALING', 'INCOMPLETE', name='subscriptionstatus'), nullable=False),
-    sa.Column('billing_interval', sa.Enum('MONTHLY', 'YEARLY', 'ONE_TIME', name='billinginterval'), nullable=False),
+    sa.Column('status', sa.Enum('ACTIVE', 'CANCELLED', 'PAST_DUE', 'TRIALING', name='subscriptionstatus'), nullable=False),
+    sa.Column('billing_interval', sa.Enum('MONTHLY', 'YEARLY', name='billinginterval'), nullable=False),
     sa.Column('started_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('current_period_start', sa.DateTime(timezone=True), nullable=False),
     sa.Column('current_period_end', sa.DateTime(timezone=True), nullable=False),
     sa.Column('cancelled_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('ended_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('trial_start', sa.DateTime(timezone=True), nullable=True),
     sa.Column('trial_end', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('stripe_subscription_id', sa.String(length=100), nullable=True),
-    sa.Column('stripe_customer_id', sa.String(length=100), nullable=True),
     sa.Column('auto_renew', sa.Boolean(), nullable=False),
     sa.Column('id', sa.Uuid(), nullable=False),
     sa.Column('created_at', sa.TIMESTAMP(timezone=True), nullable=False),
     sa.Column('updated_at', sa.TIMESTAMP(timezone=True), nullable=False),
     sa.ForeignKeyConstraint(['plan_id'], ['plans.id'], name=op.f('user_subscriptions_plan_id_fkey')),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('user_subscriptions_user_id_fkey')),
-    sa.PrimaryKeyConstraint('id', name=op.f('user_subscriptions_pkey')),
-    sa.UniqueConstraint('stripe_subscription_id', name=op.f('user_subscriptions_stripe_subscription_id_key'))
+    sa.PrimaryKeyConstraint('id', name=op.f('user_subscriptions_pkey'))
     )
     op.create_index(op.f('user_subscriptions_id_idx'), 'user_subscriptions', ['id'], unique=False)
     op.create_table('attachments',
@@ -184,8 +163,6 @@ def downgrade() -> None:
     op.drop_table('attachments')
     op.drop_index(op.f('user_subscriptions_id_idx'), table_name='user_subscriptions')
     op.drop_table('user_subscriptions')
-    op.drop_index(op.f('plan_features_id_idx'), table_name='plan_features')
-    op.drop_table('plan_features')
     op.drop_index(op.f('conversations_id_idx'), table_name='conversations')
     op.drop_table('conversations')
     op.drop_index(op.f('api_keys_id_idx'), table_name='api_keys')

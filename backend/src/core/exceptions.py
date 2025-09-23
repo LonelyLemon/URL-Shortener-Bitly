@@ -104,6 +104,13 @@ class TooManyVerificationResend(HTTPException):
             detail="Too many request, wait before requesting again"
         )
 
+class UsageLimitExceeded(HTTPException):
+    def __init__(self, detail: str):
+        super().__init__(
+            status_code=429,
+            detail=detail
+        )
+
 class APIKeyInvalid(HTTPException):
     def __init__(self):
         super().__init__(
