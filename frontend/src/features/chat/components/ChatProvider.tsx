@@ -148,14 +148,17 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     try {
       const convs = await getConversations();
       setConversations(convs);
-      if (isInitialLoadRef.current && convs.length > 0) {
-        setSelectedConversationId(convs[0].id);
+      if (isInitialLoadRef.current) {
         isInitialLoadRef.current = false;
+        if (!selectedConversationId && convs.length > 0) {
+          setSelectedConversationId(convs[0].id);
+        }
       }
+      return convs;
     } catch (err) {
       handleApiError(err);
     }
-  }, [isAuthenticated, handleApiError]);
+  }, [isAuthenticated, handleApiError, selectedConversationId]);
 
   const fetchMessages = useCallback(async () => {
     if (!selectedConversationId) {
@@ -360,7 +363,10 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         setStreamingContent('');
       },
       async () => {
-        await fetchConversations();
+        const convs = await fetchConversations();
+        if (convs && convs.length > 0) {
+          setSelectedConversationId(convs[0].id);
+        }
         setIsStreaming(false);
         setStreamingContent('');
       }

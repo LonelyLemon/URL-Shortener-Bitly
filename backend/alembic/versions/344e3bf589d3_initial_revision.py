@@ -1,8 +1,8 @@
-"""Initial revision
+"""initial revision
 
-Revision ID: a2eb7d0be3d3
+Revision ID: 344e3bf589d3
 Revises: 
-Create Date: 2025-09-15 08:24:38.053606
+Create Date: 2025-09-17 04:25:29.430241
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision: str = 'a2eb7d0be3d3'
+revision: str = '344e3bf589d3'
 down_revision: Union[str, Sequence[str], None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -101,8 +101,8 @@ def upgrade() -> None:
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('id', sa.Uuid(), nullable=False),
     sa.Column('updated_at', sa.TIMESTAMP(timezone=True), nullable=False),
-    sa.ForeignKeyConstraint(['api_key_id'], ['api_keys.id'], name=op.f('usage_logs_api_key_id_fkey')),
-    sa.ForeignKeyConstraint(['conversation_id'], ['conversations.id'], name=op.f('usage_logs_conversation_id_fkey')),
+    sa.ForeignKeyConstraint(['api_key_id'], ['api_keys.id'], name=op.f('usage_logs_api_key_id_fkey'), ondelete='SET NULL'),
+    sa.ForeignKeyConstraint(['conversation_id'], ['conversations.id'], name=op.f('usage_logs_conversation_id_fkey'), ondelete='SET NULL'),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('usage_logs_user_id_fkey')),
     sa.PrimaryKeyConstraint('id', name=op.f('usage_logs_pkey'))
     )

@@ -18,10 +18,18 @@ const Home: React.FC = () => {
         await createAndComplete(
           message,
         );
+        setUserInput('');
         navigate('/chat');
       } catch (error) {
         console.error('Failed to start conversation:', error);
       }
+    }
+  };
+
+  const handleTextareaKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      e.currentTarget.form?.requestSubmit();
     }
   };
 
@@ -44,6 +52,7 @@ const Home: React.FC = () => {
             <textarea
               value={userInput}
               onChange={(e) => setUserInput(e.target.value)}
+              onKeyDown={handleTextareaKeyDown}
               className="w-full p-4 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none shadow-sm mb-4"
               placeholder="Enter your first message here..."
               rows={5}

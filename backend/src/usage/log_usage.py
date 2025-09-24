@@ -1,4 +1,7 @@
 import uuid
+
+from datetime import datetime, timezone
+
 from src.usage.models import UsageLog, UsageType
 from src.core.database import SessionLocal
 
@@ -21,6 +24,7 @@ async def log_usage(ctx,
             cost = cost,
             model=model,
             usage_type=usage_type,
+            created_at=datetime.now(timezone.utc)
         )
         db.add(usage_log)
         await db.commit()

@@ -205,9 +205,7 @@ async def send_chat_message_and_get_completion(conversation_id: uuid.UUID,
     await db.refresh(new_user_msg) 
 
     # 4. Prepare chat history for the AI service
-    ai_chat_history: List[Dict[str, str]] = [
-        {"role": "system", "content": "You are a helpful assistant."}
-    ]
+    ai_chat_history: List[Dict[str, str]] = []
     for msg in db_messages:
         if msg.content_text:
             role_map = {"user": "user", "ai": "assistant"} 
@@ -410,7 +408,6 @@ async def create_and_complete_conversation(
 
         # 5. Prepare chat history
         ai_chat_history = [
-            {"role": "system", "content": "You are a helpful assistant."},
             {"role": "user", "content": user_input}
         ]
 

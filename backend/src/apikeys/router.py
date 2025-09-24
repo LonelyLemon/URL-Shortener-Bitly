@@ -81,10 +81,8 @@ async def chat_with_api_key_stream(
     stream, usage_info = await get_ai_response_streaming_with_usage(chat_history)
 
     async def generate():
-        full_text = ""
         async for chunk in stream:
-            full_text += chunk
-            yield chunk
+            yield f"data: {chunk}\n\n"
         # log usage khi stream xong
         if usage_info and usage_info["total_tokens"] > 0:
             await request.app.state.arq_pool.enqueue_job(
@@ -125,8 +123,3 @@ async def chat_with_api_key_completion(
         )
 
     return {"response": full_text, "usage": usage_info}
-
-
-
-
-
