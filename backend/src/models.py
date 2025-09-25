@@ -3,7 +3,11 @@ from src.users.models import User
 from src.apikeys.models import APIKey
 from src.chat.models import Conversation, Attachment, Message
 from src.usage.models import UsageLog
-from src.subscriptions.models import Plan, UserSubscription
+from src.subscriptions.models import (
+    Plan, 
+    UserSubscription, 
+    SubscriptionPlanChange
+)
 
 from sqlalchemy.orm import relationship, Mapped
 
@@ -28,7 +32,38 @@ UsageLog.conversation = relationship("Conversation", back_populates="usage_logs"
 
 # Subscription relationships
 Plan.subscriptions = relationship("UserSubscription", back_populates="plan")
+Plan.subscription_plan_changes_from = relationship(
+    "SubscriptionPlanChange",
+    foreign_keys="SubscriptionPlanChange.old_plan_id",
+    back_populates="old_plan"
+)
+Plan.subscription_plan_changes_to = relationship(
+    "SubscriptionPlanChange",
+    foreign_keys="SubscriptionPlanChange.new_plan_id",
+    back_populates="new_plan"
+)
 
 UserSubscription.user = relationship("User", back_populates="subscription")
 UserSubscription.plan = relationship("Plan", back_populates="subscriptions")
+UserSubscription.plan_changes = relationship(
+    "SubscriptionPlanChange",
+    back_populates="subscription",
+    order_by="SubscriptionPlanChange.created_at.desc()"
+)
+
+# Plan Changes relationships
+SubscriptionPlanChange.subscription = relationship(
+    "UserSubscription",
+    back_populates="plan_changes"
+)
+SubscriptionPlanChange.old_plan = relationship(
+    "Plan",
+    foreign_keys="SubscriptionPlanChange.old_plan_id",
+    back_populates="subscription_plan_changes_from"
+)
+SubscriptionPlanChange.new_plan = relationship(
+    "Plan",
+    foreign_keys="SubscriptionPlanChange.new_plan_id",
+    back_populates="subscription_plan_changes_to"
+)
 

@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 
 from sqlalchemy import String, ForeignKey, DateTime, Boolean, Float, Integer, func, Enum, DECIMAL, Text
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.core.base_model import Base
@@ -28,6 +29,19 @@ class SubscriptionStatus(enum.Enum):
     CANCELLED = "cancelled"
     PAST_DUE = "past_due"
     TRIALING = "trialing"
+
+
+class PlanChangeType(enum.Enum):
+    UPGRADE = "upgrade"
+    DOWNGRADE = "downgrade"
+    CANCEL = "cancel"
+
+
+class PlanChangeStatus(enum.Enum):
+    PENDING = "pending"
+    COMPLETED = "completed"
+    CANCELLED = "cancelled"
+    FAILED = "failed"
     
 
 class Plan(Base):
@@ -76,3 +90,41 @@ class UserSubscription(Base):
     
     # Auto-renewal
     auto_renew: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class SubscriptionPlanChange(Base):
+    """
+    Track changes to subscription plans (upgrades/downgrades)
+    """
+    __tablename__ = "subscription_plan_changes"
+    
+    # Relations
+    subscription_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("user_subscriptions.id"), nullable=False)
+    old_plan_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("plans.id"), nullable=False)
+    new_plan_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("plans.id"), nullable=False)
+    
+    # Change details
+    change_type: Mapped[PlanChangeType] = mapped_column(Enum(PlanChangeType), nullable=False)
+    status: Mapped[PlanChangeStatus] = mapped_column(
+        Enum(PlanChangeStatus), 
+        default=PlanChangeStatus.PENDING,
+        nullable=False
+    )
+    
+    # Billing details
+    price_difference: Mapped[Decimal] = mapped_column(DECIMAL(10, 2), nullable=True)
+    proration_amount: Mapped[Decimal] = mapped_column(DECIMAL(10, 2), nullable=True)
+    billing_interval: Mapped[BillingInterval] = mapped_column(Enum(BillingInterval), nullable=False)
+    
+    # Timing
+    scheduled_for: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    executed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
+    
+    # Additional info
+    reason: Mapped[str] = mapped_column(Text, nullable=True)
+    subscription_metadata: Mapped[dict] = mapped_column(postgresql.JSONB, nullable=True)
+    
+    # Error tracking
+    error_message: Mapped[str] = mapped_column(Text, nullable=True)
+    retry_count: Mapped[int] = mapped_column(Integer, default=0)

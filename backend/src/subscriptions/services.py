@@ -8,6 +8,7 @@ from sqlalchemy import and_, desc
 
 from src.subscriptions.models import Plan, UserSubscription, PlanType, SubscriptionStatus
 from src.users.models import User
+from src.models import UserSubscription
 
 class PlanService:
     def __init__(self, db: AsyncSession):
