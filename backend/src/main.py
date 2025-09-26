@@ -1,5 +1,5 @@
 import fastapi
-
+import src.models
 from contextlib import asynccontextmanager
 from pathlib import Path
 from fastapi import Request
@@ -14,6 +14,9 @@ from src.users.router import user_route
 from src.chat.routers import chat_router
 from src.apikeys.router import apikey_router
 from src.usage.router import usage_router
+from src.subscriptions.router import subscription_router
+from src.subscriptions.plan_changes import plan_changes_router
+from src.subscriptions.lifecycle_router import lifecycle_router
 
 # from src.utils.migartion import run_alembic_migrations
 from starlette.middleware.cors import CORSMiddleware
@@ -55,3 +58,6 @@ app.include_router(user_route)
 app.include_router(chat_router)
 app.include_router(apikey_router)
 app.include_router(usage_router)
+app.include_router(subscription_router)
+app.include_router(plan_changes_router)
+app.include_router(lifecycle_router)
