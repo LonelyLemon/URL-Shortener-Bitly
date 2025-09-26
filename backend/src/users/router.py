@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, Body, BackgroundTasks
+from fastapi import APIRouter, Depends, Body, BackgroundTasks, HTTPException, status
 from sqlalchemy.future import select
 from arq import create_pool
 from arq.connections import RedisSettings
@@ -25,6 +25,8 @@ from src.users.models import User
 from src.auth.services import get_password_hash, verify_reset_token, create_reset_token
 from src.auth.dependencies import get_current_user
 from src.auth.send_mail import mail_settings
+
+from src.subscriptions.services import SubscriptionService
 
 user_route = APIRouter(
     tags=["User"],
@@ -65,6 +67,18 @@ async def register(user: UserCreate,
     db.add(new_user)
     await db.commit()
     await db.refresh(new_user)
+    
+    # Auto-Assign free plan to new user
+    subscription_service = SubscriptionService(db)
+    try:
+        await subscription_service.assign_free_plan(new_user.id)
+        print(f"Assigned free plan to user {new_user.id}")
+    except Exception as e:
+        print(f"Error: Failed to assign free plan to user {new_user.id}: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to assign free plan: {str(e)}"
+        )
 
     redis = await create_pool(RedisSettings(host = settings.REDIS_HOST, port = settings.REDIS_PORT))
     token = str(uuid.uuid4())
