@@ -62,6 +62,7 @@ interface UsageContextType {
 
 const UsageContext = createContext<UsageContextType | undefined>(undefined);
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useUsage = () => {
   const context = useContext(UsageContext);
   if (context === undefined) {
@@ -91,6 +92,7 @@ export const UsageProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   const itemsPerPage = 20;
 
   // Error handler
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const handleApiError = useCallback((err: any) => {
     console.error("API Error in UsageProvider:", err);
     let errorMessage = err.message || 'An unknown error occurred.';
@@ -231,6 +233,7 @@ export const UsageProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     if (isAuthenticated) {
       fetchHistory({ offset: 0 });
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAuthenticated, currentFilter]);
 
   const contextValue: UsageContextType = {

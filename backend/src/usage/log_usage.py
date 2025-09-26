@@ -2,7 +2,7 @@ import uuid
 
 from datetime import datetime, timezone
 
-from src.usage.models import UsageLog, UsageType
+from src.usage.models import UsageLog, UsageType, UsageFeature
 from src.core.database import SessionLocal
 
 async def log_usage(ctx,
@@ -10,9 +10,15 @@ async def log_usage(ctx,
                     model:str, 
                     usage:dict, 
                     cost:float,
-                    usage_type: UsageType,
+                    usage_type: UsageType | str,
+                    usage_feature: UsageFeature | str,
                     api_key_id:str = None,
                     conversation_id: str = None):
+    if isinstance(usage_type, str):
+        usage_type = UsageType(usage_type)
+    if isinstance(usage_feature, str):
+        usage_feature = UsageFeature(usage_feature)
+        
     async with SessionLocal() as db:
         usage_log = UsageLog(
             user_id = uuid.UUID(user_id),
@@ -24,6 +30,7 @@ async def log_usage(ctx,
             cost = cost,
             model=model,
             usage_type=usage_type,
+            usage_feature=usage_feature,
             created_at=datetime.now(timezone.utc)
         )
         db.add(usage_log)

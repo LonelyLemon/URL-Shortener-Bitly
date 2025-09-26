@@ -35,7 +35,7 @@ from src.chat.schemas import (
     MessageResponse,
     AttachmentResponse
     )
-from src.usage.models import UsageType
+from src.usage.models import UsageType, UsageFeature
 
 
 chat_router = APIRouter(
@@ -95,6 +95,7 @@ async def get_conversation_messages(conversation_id: uuid.UUID,
 @chat_router.post("/{conversation_id}/files", response_model=AttachmentResponse, status_code=status.HTTP_201_CREATED)
 async def upload_file_to_conversation(conversation_id: uuid.UUID,
                                       db: SessionDep,
+                                      request: Request,
                                       current_user: User = Depends(get_current_user),
                                       file: UploadFile = File(...)):
     conv = (await db.execute(select(Conversation)
@@ -118,7 +119,19 @@ async def upload_file_to_conversation(conversation_id: uuid.UUID,
                      mime_type=file.content_type,
                      size_bytes=getattr(up, "bytes", getattr(up, "size", None)))
     db.add(att)
-    await db.commit(); await db.refresh(att)
+    await db.commit() 
+    await db.refresh(att)
+    await request.app.state.arq_pool.enqueue_job(
+        "log_usage",
+        user_id=str(current_user.id),
+        model="file-upload",
+        usage={"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
+        cost=0.0,
+        usage_type=UsageType.webapp.value,
+        usage_feature=UsageFeature.files.value,
+        conversation_id=str(conversation_id),
+    )
+
     return AttachmentResponse.model_validate(att)
 
 
@@ -266,6 +279,7 @@ async def send_chat_message_and_get_completion(conversation_id: uuid.UUID,
                     cost=usage_info["cost"],
                     usage_type=UsageType.webapp.value,
                     conversation_id=str(conversation_id),
+                    usage_feature=UsageFeature.responses.value
                 )
 
     return StreamingResponse(generate_bot_response_stream(), media_type="text/event-stream")
@@ -449,6 +463,7 @@ async def create_and_complete_conversation(
                         cost=usage_info["cost"],
                         usage_type=UsageType.webapp.value,
                         conversation_id=str(new_conversation.id),
+                        usage_feature=UsageFeature.responses.value
                     )
 
         # 8. Return streaming response

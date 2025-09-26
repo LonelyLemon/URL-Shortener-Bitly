@@ -3,7 +3,14 @@ export const UsageType = {
   API: "api"
 } as const;
 
+export const UsageFeature = {
+  RESPONSES: "responses",
+  FILES: "files"
+} as const;
+
 export type UsageType = typeof UsageType[keyof typeof UsageType]
+
+export type UsageFeature = typeof UsageFeature[keyof typeof UsageFeature]
 
 export interface UsageSummaryResponse {
   prompt_tokens: number;
@@ -23,6 +30,7 @@ export interface UsageLogItem {
   cost: number;
   model?: string | null;
   usage_type: UsageType;
+  usage_feature?: UsageFeature;
   created_at: string;
 }
 
@@ -40,6 +48,29 @@ export interface UsageHistoryParams {
   usage_type?: UsageType;
   limit?: number;
   offset?: number;
+}
+
+export interface UsageGroupItem {
+  key: string;
+  requests: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+  cost: number;
+}
+
+export interface UsageGroupedSummaryResponse {
+  items: UsageGroupItem[];
+  total_requests: number;
+  total_tokens: number;
+  total_cost: number;
+}
+
+export interface UsageTimeseriesPoint {
+  date: string; // YYYY-MM-DD
+  requests: number;
+  tokens: number;
+  cost: number;
 }
 
 // Chart data interfaces

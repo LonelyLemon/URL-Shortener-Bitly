@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Optional
 from pydantic import BaseModel, Field
-from src.usage.models import UsageType
+from src.usage.models import UsageType, UsageFeature
 
 class UsageSummaryResponse(BaseModel):
     prompt_tokens: int = 0
@@ -21,10 +21,25 @@ class UsageLogItem(BaseModel):
     cost: float
     model: Optional[str] = None
     usage_type: UsageType
+    usage_feature: UsageFeature
     created_at: datetime
 
     class Config:
-        from_attributes = True 
+        from_attributes = True
+
+class UsageGroupItem(BaseModel):
+    key: str
+    requests: int
+    prompt_tokens: int
+    completion_tokens: int
+    total_tokens: int
+    cost: float
+
+class UsageGroupedSummaryResponse(BaseModel):
+    items: list[UsageGroupItem]
+    total_requests: int
+    total_tokens: int
+    total_cost: float
 
 class UsageLogListResponse(BaseModel):
     items: list[UsageLogItem]

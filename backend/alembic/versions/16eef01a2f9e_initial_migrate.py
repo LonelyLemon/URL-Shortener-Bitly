@@ -1,8 +1,8 @@
-"""initial revision
+"""initial migrate
 
-Revision ID: 344e3bf589d3
+Revision ID: 16eef01a2f9e
 Revises: 
-Create Date: 2025-09-17 04:25:29.430241
+Create Date: 2025-09-25 07:01:12.809636
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision: str = '344e3bf589d3'
+revision: str = '16eef01a2f9e'
 down_revision: Union[str, Sequence[str], None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -70,7 +70,7 @@ def upgrade() -> None:
     sa.Column('id', sa.Uuid(), nullable=False),
     sa.Column('created_at', sa.TIMESTAMP(timezone=True), nullable=False),
     sa.Column('updated_at', sa.TIMESTAMP(timezone=True), nullable=False),
-    sa.ForeignKeyConstraint(['conversation_id'], ['conversations.id'], name=op.f('attachments_conversation_id_fkey')),
+    sa.ForeignKeyConstraint(['conversation_id'], ['conversations.id'], name=op.f('attachments_conversation_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('attachments_pkey'))
     )
     op.create_index(op.f('attachments_conversation_id_idx'), 'attachments', ['conversation_id'], unique=False)
@@ -98,7 +98,8 @@ def upgrade() -> None:
     sa.Column('cost', sa.Float(), nullable=False),
     sa.Column('model', sa.String(length=100), nullable=False),
     sa.Column('usage_type', sa.Enum('webapp', 'api', name='usagetype'), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('usage_feature', sa.Enum('responses', 'files', name='usagefeature'), server_default='responses', nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('id', sa.Uuid(), nullable=False),
     sa.Column('updated_at', sa.TIMESTAMP(timezone=True), nullable=False),
     sa.ForeignKeyConstraint(['api_key_id'], ['api_keys.id'], name=op.f('usage_logs_api_key_id_fkey'), ondelete='SET NULL'),

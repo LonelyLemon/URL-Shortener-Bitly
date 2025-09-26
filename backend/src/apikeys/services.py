@@ -11,17 +11,22 @@ PRICING_API = {
     # "gpt-4o": {"prompt": 6.00 / 1_000_000, "completion": 18.00 / 1_000_000},
 }
 
-# def count_tokens(messages: List[Dict[str, str]], model: str) -> int:
-#     """Đếm token bằng tiktoken"""
-#     try:
-#         enc = tiktoken.encoding_for_model(model)
-#     except Exception:
-#         enc = tiktoken.get_encoding("cl100k_base")
 
-#     total_tokens = 0
-#     for msg in messages:
-#         total_tokens += len(enc.encode(msg["content"]))
-#     return total_tokens
+def estimate_usage(messages_payload, full_output, model, pricing):
+    def _count(msgs):
+        try:
+            enc = tiktoken.encoding_for_model(model)
+        except Exception:
+            enc = tiktoken.get_encoding("cl100k_base")
+        return sum(len(enc.encode(m.get("content") or "")) for m in msgs)
+    
+    prompt_tokens = _count(messages_payload)
+    completion_tokens = _count([{"role": "assistant", "content": full_output or ""}])
+    total = prompt_tokens + completion_tokens
+    price = pricing.get(model, pricing["gpt-4o-mini"])
+    cost = prompt_tokens * price["prompt"] + completion_tokens * price["completion"]
+    return prompt_tokens, completion_tokens, total, cost
+
 
 async def get_ai_response_streaming_with_usage(
     chat_history: List[Dict[str, str]],
@@ -85,5 +90,14 @@ async def get_ai_response_streaming_with_usage(
                         yield err
         except Exception as e:
             yield f"Error from AI service: {e}"
+        finally:
+            if usage_info["total_tokens"] == 0:
+                pt, ct, tt, c = estimate_usage(messages_payload, full_output, model, PRICING_API)
+                usage_info.update({
+                    "prompt_tokens": pt,
+                    "completion_tokens": ct,
+                    "total_tokens": tt,
+                    "cost": c
+                })
                 
     return generator(), usage_info

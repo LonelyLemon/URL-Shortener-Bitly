@@ -15,6 +15,10 @@ class UsageType(enum.Enum):
     webapp = "webapp"
     api = "api"
 
+class UsageFeature(enum.Enum):
+    responses = "responses"
+    files = "files"
+
 class UsageLog(Base):
     __tablename__ = "usage_logs"
 
@@ -27,6 +31,7 @@ class UsageLog(Base):
     cost: Mapped[float] = mapped_column(Float)
     model: Mapped[str] = mapped_column(String(100))
     usage_type: Mapped[UsageType] = mapped_column(Enum(UsageType))
+    usage_feature: Mapped[UsageFeature] = mapped_column(Enum(UsageFeature), nullable=False, server_default="responses")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),server_default=func.now())
 
     

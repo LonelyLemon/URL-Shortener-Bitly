@@ -12,15 +12,22 @@ PRICING_WEBAPP = {
     # "gpt-4o": {"prompt": 5.00 / 1_000_000, "completion": 15.00 / 1_000_000},
 }
 
-def count_tokens(messages: List[Dict[str, str]], model: str) -> int:
-    try:
-        enc = tiktoken.encoding_for_model(model)
-    except Exception:
-        enc = tiktoken.get_encoding("cl100k_base")
-    total_tokens = 0
-    for msg in messages:
-        total_tokens += len(enc.encode(msg.get("content", "") or ""))
-    return total_tokens
+def estimate_usage(messages_payload, full_output, model, pricing):
+    # rough estimate: content-only; chat overhead not included (see Note below)
+    def _count(msgs):
+        try:
+            enc = tiktoken.encoding_for_model(model)
+        except Exception:
+            enc = tiktoken.get_encoding("cl100k_base")
+        return sum(len(enc.encode(m.get("content") or "")) for m in msgs)
+
+    prompt_tokens = _count(messages_payload)
+    completion_tokens = _count([{"role": "assistant", "content": full_output or ""}])
+    total = prompt_tokens + completion_tokens
+    price = pricing.get(model, pricing["gpt-4o-mini"])
+    cost = prompt_tokens * price["prompt"] + completion_tokens * price["completion"]
+    return prompt_tokens, completion_tokens, total, cost
+
 
 async def get_ai_response_streaming(
     chat_history: List[Dict[str, str]],
@@ -108,16 +115,14 @@ async def get_ai_response_streaming(
         except Exception as e:
             yield f"Error from AI service: {e}"
         finally:
-            # Fallback estimation if usage wasn’t provided for some reason
-            if usage_info["completion_tokens"] == 0 and full_output:
-                usage_info["completion_tokens"] = count_tokens(
-                    [{"role": "assistant", "content": full_output}], model
-                )
-                usage_info["total_tokens"] = usage_info["prompt_tokens"] + usage_info["completion_tokens"]
-                price = PRICING_WEBAPP.get(model, PRICING_WEBAPP["gpt-4o-mini"])
-                usage_info["cost"] = (
-                    usage_info["prompt_tokens"] * price["prompt"] +
-                    usage_info["completion_tokens"] * price["completion"]
-                )
+            if usage_info["total_tokens"] == 0:
+                pt, ct, tt, c = estimate_usage(input_payload, full_output, model, PRICING_WEBAPP)
+                usage_info.update({
+                    "prompt_tokens": pt,
+                    "completion_tokens": ct,
+                    "total_tokens": tt,
+                    "cost": c
+                })
+
                 
     return generator(), usage_info
