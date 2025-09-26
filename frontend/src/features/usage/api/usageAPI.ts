@@ -3,6 +3,10 @@ import type {
   UsageLogListResponse,
   UsageSummaryParams,
   UsageHistoryParams,
+  UsageType,
+  UsageGroupedSummaryResponse,
+  UsageTimeseriesPoint,
+  UsageFeature,
 } from '../types/usageTypes';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "/api";
@@ -101,4 +105,41 @@ export const getAPIUsageHistory = async (limit?: number, offset?: number): Promi
     limit,
     offset
   });
+};
+
+export const getGroupedSummaryByFeature = async (
+  params?: { 
+    usage_type?: UsageType; 
+    start?: string; 
+    end?: string 
+  }
+): Promise<UsageGroupedSummaryResponse> => {
+  const sp = new URLSearchParams();
+  if (params?.usage_type) sp.append("usage_type", params.usage_type);
+  if (params?.start) sp.append("start", params.start);
+  if (params?.end) sp.append("end", params.end);
+  const url = `${API_BASE_URL}${USAGE_PATH}/summary/by-feature${sp.toString() ? `?${sp}` : ""}`;
+  const res = await fetch(url, { headers: getHeaders() });
+  if (!res.ok) throw new Error(`Failed to fetch grouped summary: ${res.statusText}`);
+  return res.json();
+};
+
+export const getTimeseries = async (
+  params: { 
+    usage_feature: UsageFeature; 
+    usage_type?: UsageType; 
+    interval?: "day"|"month"; 
+    start?: string; 
+    end?: string 
+  }
+): Promise<UsageTimeseriesPoint[]> => {
+  const sp = new URLSearchParams({ usage_feature: params.usage_feature });
+  if (params.usage_type) sp.append("usage_type", params.usage_type);
+  if (params.interval) sp.append("interval", params.interval);
+  if (params.start) sp.append("start", params.start);
+  if (params.end) sp.append("end", params.end);
+  const url = `${API_BASE_URL}${USAGE_PATH}/timeseries?${sp.toString()}`;
+  const res = await fetch(url, { headers: getHeaders() });
+  if (!res.ok) throw new Error(`Failed to fetch timeseries: ${res.statusText}`);
+  return res.json();
 };

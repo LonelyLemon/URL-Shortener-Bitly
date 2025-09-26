@@ -27,8 +27,8 @@ Conversation.usage_logs = relationship("UsageLog", back_populates="conversation"
 Message.conversation = relationship("Conversation", back_populates="messages")
 
 UsageLog.user = relationship("User", back_populates="usage_logs")
-UsageLog.api_key = relationship("APIKey", back_populates="usage_logs")
-UsageLog.conversation = relationship("Conversation", back_populates="usage_logs")
+UsageLog.api_key = relationship("APIKey", back_populates="usage_logs", passive_deletes=True)
+UsageLog.conversation = relationship("Conversation", back_populates="usage_logs", passive_deletes=True)
 
 # Subscription relationships
 Plan.subscriptions = relationship("UserSubscription", back_populates="plan")
@@ -66,4 +66,3 @@ SubscriptionPlanChange.new_plan = relationship(
     foreign_keys="SubscriptionPlanChange.new_plan_id",
     back_populates="subscription_plan_changes_to"
 )
-

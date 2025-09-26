@@ -12,15 +12,22 @@ PRICING_WEBAPP = {
     # "gpt-4o": {"prompt": 5.00 / 1_000_000, "completion": 15.00 / 1_000_000},
 }
 
-def count_tokens(messages: List[Dict[str, str]], model: str) -> int:
-    try:
-        enc = tiktoken.encoding_for_model(model)
-    except Exception:
-        enc = tiktoken.get_encoding("cl100k_base")
-    total_tokens = 0
-    for msg in messages:
-        total_tokens += len(enc.encode(msg.get("content", "") or ""))
-    return total_tokens
+def estimate_usage(messages_payload, full_output, model, pricing):
+    # rough estimate: content-only; chat overhead not included (see Note below)
+    def _count(msgs):
+        try:
+            enc = tiktoken.encoding_for_model(model)
+        except Exception:
+            enc = tiktoken.get_encoding("cl100k_base")
+        return sum(len(enc.encode(m.get("content") or "")) for m in msgs)
+
+    prompt_tokens = _count(messages_payload)
+    completion_tokens = _count([{"role": "assistant", "content": full_output or ""}])
+    total = prompt_tokens + completion_tokens
+    price = pricing.get(model, pricing["gpt-4o-mini"])
+    cost = prompt_tokens * price["prompt"] + completion_tokens * price["completion"]
+    return prompt_tokens, completion_tokens, total, cost
+
 
 async def get_ai_response_streaming(
     chat_history: List[Dict[str, str]],
@@ -31,7 +38,6 @@ async def get_ai_response_streaming(
     Returns (async text generator, usage_info).
     The generator yields plain text deltas from the OpenAI Responses streaming API.
     """
-    # Build payload with a helpful system nudge for file_search
     input_payload: List[Dict[str, str]] = []
     input_payload.extend({"role": m["role"], "content": m["content"]} for m in chat_history)
     input_payload.insert(0, {
@@ -56,7 +62,7 @@ async def get_ai_response_streaming(
             expires_after={"anchor": "last_active_at", "days": 1},
         )
         vector_store_id = vs.id
-        # Block until files are indexed
+        
         await client.vector_stores.file_batches.create_and_poll(
             vector_store_id=vector_store_id,
             file_ids=file_ids,
@@ -67,7 +73,7 @@ async def get_ai_response_streaming(
         tools = [{"type": "file_search", "vector_store_ids": [vector_store_id]}]
 
     usage_info = {
-        "prompt_tokens": count_tokens(input_payload, model),
+        "prompt_tokens": 0,
         "completion_tokens": 0,
         "total_tokens": 0,
         "cost": 0.0,
@@ -91,22 +97,32 @@ async def get_ai_response_streaming(
                         delta = event.delta or ""
                         full_output += delta
                         yield delta
+                    elif event.type == "response.completed":
+                        if getattr(event, "response", None) and getattr(event.response, "usage", None):
+                            u = event.response.usage
+                            input_tokens = getattr(u, "input_tokens", 0) or 0
+                            output_tokens = getattr(u, "output_tokens", 0) or 0
+                            usage_info["prompt_tokens"] = input_tokens
+                            usage_info["completion_tokens"] = output_tokens
+                            usage_info["total_tokens"] = input_tokens + output_tokens
+                            price = PRICING_WEBAPP.get(model, PRICING_WEBAPP["gpt-4o-mini"])
+                            usage_info["cost"] = (
+                                input_tokens * price["prompt"] + output_tokens * price["completion"]
+                            )
                     elif event.type == "response.error":
                         err = f"Error from AI service: {event.error.type}: {event.error.message}"
                         yield err
         except Exception as e:
             yield f"Error from AI service: {e}"
         finally:
-            # Approximate completion tokens from the full output
-            usage_info["completion_tokens"] = count_tokens(
-                [{"role": "assistant", "content": full_output}],
-                model
-            )
-            usage_info["total_tokens"] = usage_info["prompt_tokens"] + usage_info["completion_tokens"]
-            price = PRICING_WEBAPP.get(model, PRICING_WEBAPP["gpt-4o-mini"])
-            usage_info["cost"] = (
-                usage_info["prompt_tokens"] * price["prompt"] +
-                usage_info["completion_tokens"] * price["completion"]
-            )
+            if usage_info["total_tokens"] == 0:
+                pt, ct, tt, c = estimate_usage(input_payload, full_output, model, PRICING_WEBAPP)
+                usage_info.update({
+                    "prompt_tokens": pt,
+                    "completion_tokens": ct,
+                    "total_tokens": tt,
+                    "cost": c
+                })
 
+                
     return generator(), usage_info

@@ -1,6 +1,6 @@
 import React, { useRef, useEffect, useState } from 'react';
 
-import { useParams } from 'react-router-dom';
+
 import { useChat } from './ChatProvider';
 import ConversationList from './ConversationList';
 import MessageDisplay from './MessageDisplay';
@@ -29,17 +29,17 @@ const ChatPage: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [showFiles, setShowFiles] = useState(false);
 
-  useEffect(() => {
-    if (conversationId) {
-      selectConversation(conversationId);
-    } else {
-      selectConversation(null);
-      if (conversations.length > 0) {
-        selectConversation(conversations[0].id);
-      }
-    }
+  // useEffect(() => {
+  //   if (selectedConversationId) {
+  //     selectConversation(selectedConversationId);
+  //   } else {
+  //     selectConversation(null);
+  //     if (conversations.length > 0) {
+  //       selectConversation(conversations[0].id);
+  //     }
+  //   }
 
-  }, [conversationId, selectConversation, conversations]);
+  // }, [selectedConversationId, selectConversation, conversations]);
 
   useEffect(() => {
     if (chatHistoryRef.current) {

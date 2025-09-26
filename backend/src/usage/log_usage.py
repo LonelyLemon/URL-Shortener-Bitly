@@ -1,9 +1,10 @@
 import uuid
+from datetime import datetime, timezone
+
+from src.usage.models import UsageLog, UsageType, UsageFeature
 from typing import Optional, Tuple
 from fastapi import BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
-
-from src.usage.models import UsageLog, UsageType
 from src.core.database import SessionLocal
 from src.usage.usage_limits import UsageLimitService
 from src.usage.notifications import UsageNotificationService
@@ -25,6 +26,7 @@ async def log_usage(
     usage: dict, 
     cost: float,
     usage_type: UsageType,
+    usage_feature: UsageFeature | str,
     api_key_id: str = None,
     conversation_id: str = None,
     background_tasks: Optional[BackgroundTasks] = None,
@@ -33,6 +35,11 @@ async def log_usage(
     """
     Log usage with optional limit checking and notifications
     """
+    if isinstance(usage_type, str):
+        usage_type = UsageType(usage_type)
+    if isinstance(usage_feature, str):
+        usage_feature = UsageFeature(usage_feature)
+        
     async with SessionLocal() as db:
         # Check usage limits if required
         if check_limits:
@@ -58,12 +65,12 @@ async def log_usage(
             completion_tokens = usage.get("completion_tokens", 0) if usage else 0,
             total_tokens = usage.get("total_tokens", 0) if usage else 0,
             cost = cost,
-            model = model,
-            usage_type = usage_type,
+            model=model,
+            usage_type=usage_type,
+            usage_feature=usage_feature,
+            created_at=datetime.now(timezone.utc)
         )
         db.add(usage_log)
         await db.commit()
         
         return warning if warning else None
-
- 

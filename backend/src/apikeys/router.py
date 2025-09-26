@@ -13,7 +13,7 @@ from sqlalchemy import func, desc
 from src.core.database import SessionDep
 from src.auth.dependencies import get_current_user
 from src.users.models import User
-from src.usage.models import UsageType, UsageLog
+from src.usage.models import UsageType, UsageLog, UsageFeature
 from src.apikeys.models import APIKey
 from src.apikeys.dependencies import get_api_key
 from src.apikeys.services import get_ai_response_streaming_with_usage
@@ -81,10 +81,8 @@ async def chat_with_api_key_stream(
     stream, usage_info = await get_ai_response_streaming_with_usage(chat_history)
 
     async def generate():
-        full_text = ""
         async for chunk in stream:
-            full_text += chunk
-            yield chunk
+            yield f"data: {chunk}\n\n"
         # log usage khi stream xong
         if usage_info and usage_info["total_tokens"] > 0:
             await request.app.state.arq_pool.enqueue_job(
@@ -94,7 +92,8 @@ async def chat_with_api_key_stream(
                 model="gpt-4o-mini",
                 usage=usage_info,
                 cost=usage_info["cost"],
-                usage_type = UsageType.api.value
+                usage_type = UsageType.api.value,
+                usage_feature=UsageFeature.responses.value
             )
 
     return StreamingResponse(generate(), media_type="text/event-stream")
@@ -121,12 +120,8 @@ async def chat_with_api_key_completion(
             model="gpt-4o-mini",
             usage=usage_info,
             cost=usage_info["cost"],
-            usage_type = UsageType.api.value
+            usage_type = UsageType.api.value,
+            usage_feature=UsageFeature.responses.value
         )
 
     return {"response": full_text, "usage": usage_info}
-
-
-
-
-
