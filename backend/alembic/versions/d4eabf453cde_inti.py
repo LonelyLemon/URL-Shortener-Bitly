@@ -1,8 +1,8 @@
-"""initial
+"""inti
 
-Revision ID: ac136f6b82e6
+Revision ID: d4eabf453cde
 Revises: 
-Create Date: 2025-09-23 07:49:23.013451
+Create Date: 2025-10-02 04:20:18.702093
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision: str = 'ac136f6b82e6'
+revision: str = 'd4eabf453cde'
 down_revision: Union[str, Sequence[str], None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -110,7 +110,7 @@ def upgrade() -> None:
     sa.Column('id', sa.Uuid(), nullable=False),
     sa.Column('created_at', sa.TIMESTAMP(timezone=True), nullable=False),
     sa.Column('updated_at', sa.TIMESTAMP(timezone=True), nullable=False),
-    sa.ForeignKeyConstraint(['conversation_id'], ['conversations.id'], name=op.f('attachments_conversation_id_fkey')),
+    sa.ForeignKeyConstraint(['conversation_id'], ['conversations.id'], name=op.f('attachments_conversation_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('attachments_pkey'))
     )
     op.create_index(op.f('attachments_conversation_id_idx'), 'attachments', ['conversation_id'], unique=False)
@@ -162,11 +162,12 @@ def upgrade() -> None:
     sa.Column('cost', sa.Float(), nullable=False),
     sa.Column('model', sa.String(length=100), nullable=False),
     sa.Column('usage_type', sa.Enum('webapp', 'api', name='usagetype'), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('usage_feature', sa.Enum('responses', 'files', name='usagefeature'), server_default='responses', nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('id', sa.Uuid(), nullable=False),
     sa.Column('updated_at', sa.TIMESTAMP(timezone=True), nullable=False),
-    sa.ForeignKeyConstraint(['api_key_id'], ['api_keys.id'], name=op.f('usage_logs_api_key_id_fkey')),
-    sa.ForeignKeyConstraint(['conversation_id'], ['conversations.id'], name=op.f('usage_logs_conversation_id_fkey')),
+    sa.ForeignKeyConstraint(['api_key_id'], ['api_keys.id'], name=op.f('usage_logs_api_key_id_fkey'), ondelete='SET NULL'),
+    sa.ForeignKeyConstraint(['conversation_id'], ['conversations.id'], name=op.f('usage_logs_conversation_id_fkey'), ondelete='SET NULL'),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('usage_logs_user_id_fkey')),
     sa.PrimaryKeyConstraint('id', name=op.f('usage_logs_pkey'))
     )
