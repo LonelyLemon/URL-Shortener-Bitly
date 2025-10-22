@@ -13,15 +13,17 @@ from src.users.schemas import (
     ForgotPasswordRequest
     )
 from src.core.database import SessionDep
-from src.core.exceptions import (
-    ExistedUserCheck, 
-    InvalidUser, 
+from src.core.config import settings
+from src.core.exceptions import InvalidUser
+
+from src.users.exceptions import (
+    ExistedUserCheck,
     InvalidPasswordMatch, 
     EmailVerificationExpired, 
     TooManyVerificationResend
     )
-from src.core.config import settings
 from src.users.models import User
+
 from src.auth.services import get_password_hash, verify_reset_token, create_reset_token
 from src.auth.dependencies import get_current_user
 from src.auth.send_mail import mail_settings
@@ -38,13 +40,16 @@ user_route = APIRouter(
 @user_route.post('/register', response_model=UserResponse)
 async def register(user: UserCreate, 
                    db: SessionDep):
+    
     email_norm = user.email.strip().lower()
     result = await db.execute(select(User).where(User.email == email_norm))
     existed_user = result.scalar_one_or_none()
+
     if existed_user:
         if getattr(existed_user, "is_email_verified", False):
             raise ExistedUserCheck()
-        redis = await create_pool(RedisSettings(host = settings.REDIS_HOST, port = settings.REDIS_PORT))
+        redis = await create_pool(RedisSettings(host = settings.REDIS_HOST, 
+                                                port = settings.REDIS_PORT))
         throttle_key = f"verify_resend_throttle:{existed_user.id}"
         if not await redis.get(throttle_key):
             await redis.setex(throttle_key, 60, "1")
@@ -56,7 +61,9 @@ async def register(user: UserCreate,
                 await db.commit()
             verification_link = f"{mail_settings.FRONTEND_URL}/verify-email?token={token}"
             await redis.enqueue_job("send_verification_email", existed_user.email, verification_link)
+
     hashed_pw = get_password_hash(user.password)
+
     new_user = User(
         username = user.username,
         email = email_norm,
@@ -198,7 +205,7 @@ async def forget_password(db: SessionDep,
     redis = await create_pool(RedisSettings(host = settings.REDIS_HOST, port = settings.REDIS_PORT))
     await redis.enqueue_job("send_reset_email", user.email, reset_token)
     
-    return {"msg": "Reset email sent"}
+    return {"message": "Reset email sent"}
 
 @user_route.post('/reset-password') 
 async def reset_password(db: SessionDep, 
