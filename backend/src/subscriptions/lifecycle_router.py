@@ -10,8 +10,17 @@ from src.users.models import User
 from src.subscriptions.models import UserSubscription, SubscriptionStatus
 from src.subscriptions.lifecycle import SubscriptionLifecycleService
 from src.subscriptions.schemas import UserSubscriptionResponse
+from src.subscriptions.exceptions import (
+    ActiveSubscriptionNotFound,
+    SubscriptionNotFound,
+    SubscriptionReactivationNotAllowed,
+    SubscriptionRenewalNotAllowed
+)
 
-lifecycle_router = APIRouter(prefix="/subscriptions", tags=["Subscription Lifecycle"])
+lifecycle_router = APIRouter (
+    prefix="/subscriptions", 
+    tags=["Subscription Lifecycle"]
+)
 
 @lifecycle_router.post("/cancel")
 async def cancel_subscription(
@@ -31,10 +40,7 @@ async def cancel_subscription(
     subscription = subscription.scalar_one_or_none()
     
     if not subscription:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="No active subscription found"
-        )
+        raise ActiveSubscriptionNotFound()
     
     # Mark as cancelled but keep active until end of period
     subscription.cancelled_at = datetime.now(timezone.utc)
@@ -70,10 +76,7 @@ async def reactivate_subscription(
     subscription = subscription.scalar_one_or_none()
     
     if not subscription:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="No cancelled subscription found that can be reactivated"
-        )
+        raise SubscriptionReactivationNotAllowed()
     
     # Reactivate subscription
     subscription.cancelled_at = None
@@ -100,16 +103,10 @@ async def manual_renewal(
     subscription = subscription.scalar_one_or_none()
     
     if not subscription:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="No subscription found"
-        )
+        raise SubscriptionNotFound()
     
     if subscription.status not in [SubscriptionStatus.PAST_DUE, SubscriptionStatus.ACTIVE]:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Subscription cannot be renewed in current status"
-        )
+        raise SubscriptionRenewalNotAllowed()
     
     service = SubscriptionLifecycleService(db)
     await service._handle_auto_renewal(subscription)
@@ -139,10 +136,7 @@ async def get_subscription_status(
     subscription = subscription.scalar_one_or_none()
     
     if not subscription:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="No subscription found"
-        )
+        raise SubscriptionNotFound()
     
     return UserSubscriptionResponse.model_validate(subscription)
 
@@ -160,10 +154,7 @@ async def get_lifecycle_info(
     subscription = subscription.scalar_one_or_none()
     
     if not subscription:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="No subscription found"
-        )
+        raise SubscriptionNotFound()
     
     now = datetime.now(timezone.utc)
     

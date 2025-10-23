@@ -35,6 +35,12 @@ from src.chat.schemas import (
     MessageResponse,
     AttachmentResponse
     )
+from src.chat.exceptions import (
+    AIStreamingError,
+    AttachmentNotFound,
+    ConversationProcessingError,
+    EmptyUserInput
+)
 from src.usage.models import UsageType, UsageFeature
 
 
@@ -170,9 +176,8 @@ async def delete_conversation_file(conversation_id: uuid.UUID,
             ).scalar_one_or_none()
     
     if not att:
-        return Response(status_code=status.HTTP_204_NO_CONTENT)
+        raise AttachmentNotFound()
 
-    # Try remote delete; ignore failures
     try:
         from openai import AsyncOpenAI
         from src.core.config import settings
@@ -254,7 +259,6 @@ async def send_chat_message_and_get_completion(conversation_id: uuid.UUID,
             print(f"Error during AI streaming or saving message: {e}")
             yield f"Error from AI: {e}"
         finally:
-            # Lưu message AI như cũ
             new_ai_msg = Message(
                 conversation_id=conversation_id,
                 sender_type="ai",
@@ -269,7 +273,6 @@ async def send_chat_message_and_get_completion(conversation_id: uuid.UUID,
             await db.commit()
             await db.refresh(conversation)
 
-            # Log usage cho end-user
             if usage_info and usage_info["total_tokens"] > 0:
                 await request.app.state.arq_pool.enqueue_job(
                     "log_usage",
@@ -388,10 +391,7 @@ async def create_and_complete_conversation(
 ) -> StreamingResponse:
     # 1. Input validation
     if not user_input or not user_input.strip():
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="User input cannot be empty"
-        )
+        raise EmptyUserInput()
 
     try:
         # 2. Create conversation with proper title
@@ -438,10 +438,7 @@ async def create_and_complete_conversation(
             except Exception as e:
                 error_msg = f"Error during AI streaming: {str(e)}"
                 yield error_msg
-                raise HTTPException(
-                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                    detail=error_msg
-                )
+                raise AIStreamingError(error_msg) from e
             finally:
                 if full_bot_response:
                     new_ai_msg = Message(
@@ -473,7 +470,6 @@ async def create_and_complete_conversation(
         )
 
     except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to process request: {str(e)}"
-        )
+        raise ConversationProcessingError(
+            f"Failed to process request: {str(e)}"
+        ) from e

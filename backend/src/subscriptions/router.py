@@ -1,7 +1,6 @@
 import uuid
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import APIRouter, Depends, status
 
 from src.core.database import SessionDep
 from src.auth.dependencies import get_current_user
@@ -9,8 +8,16 @@ from src.users.models import User
 from src.subscriptions.services import PlanService, SubscriptionService
 from src.subscriptions.schemas import PlanResponse, UserSubscriptionResponse
 from src.subscriptions.models import PlanType
+from src.subscriptions.exceptions import (
+    PlanNotFound,
+    PlanTypeNotFound,
+    SubscriptionProvisioningFailed
+)
 
-subscription_router = APIRouter(prefix="/subscriptions", tags=["Subscriptions"])
+subscription_router = APIRouter(
+    prefix="/subscriptions", 
+    tags=["Subscriptions"]
+)
 
 # ===================== PUBLIC PLANS ENDPOINTS ======================
 
@@ -34,10 +41,7 @@ async def get_plan_by_id(plan_id: uuid.UUID, db: SessionDep):
     plan = await plan_service.get_plan_by_id(plan_id)
     
     if not plan:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Plan not found"
-        )
+        raise PlanNotFound()
     
     return PlanResponse.model_validate(plan)
 
@@ -48,10 +52,7 @@ async def get_plan_by_type(plan_type: PlanType, db: SessionDep):
     plan = await plan_service.get_plan_by_type(plan_type)
     
     if not plan:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Plan type '{plan_type.value}' not found"
-        )
+        raise PlanTypeNotFound(plan_type.value)
     
     return PlanResponse.model_validate(plan)
 
@@ -71,10 +72,7 @@ async def get_my_subscription(
         subscription = await subscription_service.assign_free_plan(current_user.id)
         
         if not subscription:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Failed to assign free plan"
-            )
+            raise SubscriptionProvisioningFailed()
     
     return UserSubscriptionResponse.model_validate(subscription)
 
@@ -97,10 +95,7 @@ async def assign_free_plan_to_user(
     subscription = await subscription_service.assign_free_plan(current_user.id)
     
     if not subscription:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Could not assign free plan"
-        )
+        raise SubscriptionProvisioningFailed()
     
     return UserSubscriptionResponse.model_validate(subscription)
 

@@ -1,6 +1,7 @@
+import logging
 import uuid
 
-from fastapi import APIRouter, Depends, Body, BackgroundTasks, HTTPException, status
+from fastapi import APIRouter, Depends, Body
 from sqlalchemy.future import select
 from arq import create_pool
 from arq.connections import RedisSettings
@@ -17,11 +18,12 @@ from src.core.config import settings
 from src.core.exceptions import InvalidUser
 
 from src.users.exceptions import (
+    EmailVerificationExpired,
     ExistedUserCheck,
     InvalidPasswordMatch, 
-    EmailVerificationExpired, 
+    SubscriptionAssignmentFailed, 
     TooManyVerificationResend
-    )
+)
 from src.users.models import User
 
 from src.auth.services import get_password_hash, verify_reset_token, create_reset_token
@@ -29,6 +31,10 @@ from src.auth.dependencies import get_current_user
 from src.auth.send_mail import mail_settings
 
 from src.subscriptions.services import SubscriptionService
+
+
+logger = logging.getLogger(__name__)
+
 
 user_route = APIRouter(
     tags=["User"],
@@ -79,13 +85,10 @@ async def register(user: UserCreate,
     subscription_service = SubscriptionService(db)
     try:
         await subscription_service.assign_free_plan(new_user.id)
-        print(f"Assigned free plan to user {new_user.id}")
-    except Exception as e:
-        print(f"Error: Failed to assign free plan to user {new_user.id}: {e}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to assign free plan: {str(e)}"
-        )
+        logger.info("Assigned free plan to user %s", new_user.id)
+    except Exception as exc:
+        logger.exception("Failed to assign free plan to user %s", new_user.id)
+        raise SubscriptionAssignmentFailed() from exc
 
     redis = await create_pool(RedisSettings(host = settings.REDIS_HOST, port = settings.REDIS_PORT))
     token = str(uuid.uuid4())

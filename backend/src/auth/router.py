@@ -8,9 +8,9 @@ from arq import create_pool
 from arq.connections import RedisSettings
 
 from src.core.database import SessionDep
+from src.core.exceptions import InvalidUser
 from src.auth.exceptions import (
-    InvalidPassword, 
-    InvalidUser, 
+    InvalidPassword,
     CredentialException, 
     EmailNotVerified, 
     InvalidLoginCode, 

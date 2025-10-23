@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, Query, HTTPException, status, Request
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.future import select
 from sqlalchemy import func, desc
 from src.core.database import SessionDep
@@ -16,8 +16,15 @@ from src.usage.schemas import (
     UsageTestResponse,
     UsageSummaryWithLimitsResponse
 )
+from src.usage.exceptions import (
+    UsageSimulationFailed, 
+    UsageSubscriptionNotFound
+)
 
-usage_router = APIRouter(prefix="/usage", tags=["Usage"])
+usage_router = APIRouter(
+    prefix="/usage", 
+    tags=["Usage"]
+)
 
 @usage_router.get("/summary", response_model=UsageSummaryResponse)
 async def get_usage_summary(
@@ -179,10 +186,7 @@ async def get_usage_stats(
     # Get user's plan limits
     subscription = await SubscriptionService(db).get_user_subscription(current_user.id)
     if not subscription or not subscription.plan:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="No active subscription found"
-        )
+        raise UsageSubscriptionNotFound()
     
     plan = subscription.plan
     
@@ -264,10 +268,7 @@ async def test_usage(
         )
         
     except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=str(e)
-        )
+        raise UsageSimulationFailed(str(e))
 
         
 @usage_router.get("/warnings")

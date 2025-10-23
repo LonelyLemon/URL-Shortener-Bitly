@@ -5,7 +5,7 @@ from jose import jwt, JWTError
 from datetime import datetime, timedelta, timezone
 
 from src.core.config import settings
-from src.core.exceptions import CredentialException
+from src.auth.exceptions import CredentialException
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 

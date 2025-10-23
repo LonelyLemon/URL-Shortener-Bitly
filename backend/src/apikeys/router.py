@@ -4,7 +4,13 @@ from typing import List, AsyncGenerator, Dict
 from datetime import datetime, timezone
 
 from fastapi import (
-    APIRouter, Depends, Request, Form, Query, Response, status
+    APIRouter, 
+    Depends, 
+    Request, 
+    Form, 
+    Query, 
+    Response, 
+    status
 )
 from fastapi.responses import StreamingResponse
 from sqlalchemy.future import select
@@ -17,6 +23,7 @@ from src.usage.models import UsageType, UsageLog, UsageFeature
 from src.apikeys.models import APIKey
 from src.apikeys.dependencies import get_api_key
 from src.apikeys.services import get_ai_response_streaming_with_usage
+from src.apikeys.exceptions import APIKeyNotFound
 from src.apikeys.schemas import (
     APIKeyCreateResponse,
     APIKeyListResponse,
@@ -63,7 +70,7 @@ async def delete_api_key(
     result = await db.execute(select(APIKey).where(APIKey.id == api_key_id, APIKey.user_id == current_user.id))
     api_key = result.scalar_one_or_none()
     if not api_key:
-        return Response(status_code=status.HTTP_404_NOT_FOUND,detail="API key not found")
+        raise APIKeyNotFound()
     await db.delete(api_key)
     await db.commit()
     return APIKeyDeleteResponse(id = api_key_id, message="API key deleted successfully")
