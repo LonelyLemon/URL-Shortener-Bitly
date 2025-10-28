@@ -1,0 +1,5 @@
+Do the following tasks to the backend:
+1. Backend Section:
+1.1. Subscription Route:
+- The current subscription route implementation is not completed yet.
+Therefore, remove the subscription route and its related components.

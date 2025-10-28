@@ -17,9 +17,9 @@ from src.usage.schemas import (
     UsageSummaryWithLimitsResponse
 )
 from src.usage.exceptions import (
-    UsageSimulationFailed, 
-    UsageSubscriptionNotFound
+    UsageSimulationFailed
 )
+from src.usage.usage_limits import UsageLimitService
 
 usage_router = APIRouter(
     prefix="/usage", 
@@ -178,17 +178,11 @@ async def get_usage_stats(
     usage_type: UsageType = Query(None)
 ):
     """Get current usage statistics with plan limits"""
-    from src.subscriptions.services import SubscriptionService
-    
     # Get current usage stats using existing summary endpoint logic
     summary = await get_usage_summary(db, current_user, usage_type)
     
-    # Get user's plan limits
-    subscription = await SubscriptionService(db).get_user_subscription(current_user.id)
-    if not subscription or not subscription.plan:
-        raise UsageSubscriptionNotFound()
-    
-    plan = subscription.plan
+    limit_service = UsageLimitService(db)
+    limits = limit_service.get_limits()
     
     # Calculate remaining usage
     # Get total number of calls for current month by usage type
@@ -209,15 +203,15 @@ async def get_usage_stats(
     # Calculate remaining usage based on plan limits
     return UsageSummaryWithLimitsResponse(
         usage=summary,
-        api_calls_limit=plan.api_calls_limit,
-        api_calls_remaining=None if not plan.api_calls_limit 
-            else max(0, plan.api_calls_limit - call_counts.get(UsageType.api, 0)),
-        webapp_usage_limit=plan.webapp_usage_limit,
-        webapp_usage_remaining=None if not plan.webapp_usage_limit
-            else max(0, plan.webapp_usage_limit - call_counts.get(UsageType.webapp, 0)),
-        monthly_cost_limit=float(plan.monthly_cost_limit) if plan.monthly_cost_limit else None,
-        monthly_cost_remaining=None if not plan.monthly_cost_limit 
-            else max(0, float(plan.monthly_cost_limit) - float(summary.cost))
+        api_calls_limit=limits.api_calls_limit,
+        api_calls_remaining=None if not limits.api_calls_limit
+            else max(0, limits.api_calls_limit - call_counts.get(UsageType.api, 0)),
+        webapp_usage_limit=limits.webapp_usage_limit,
+        webapp_usage_remaining=None if not limits.webapp_usage_limit
+            else max(0, limits.webapp_usage_limit - call_counts.get(UsageType.webapp, 0)),
+        monthly_cost_limit=float(limits.monthly_cost_limit) if limits.monthly_cost_limit else None,
+        monthly_cost_remaining=None if not limits.monthly_cost_limit
+            else max(0, float(limits.monthly_cost_limit) - float(summary.cost))
     )
 
   

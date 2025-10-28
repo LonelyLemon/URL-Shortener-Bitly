@@ -1,4 +1,3 @@
-import logging
 import uuid
 
 from fastapi import APIRouter, Depends, Body
@@ -20,8 +19,7 @@ from src.core.exceptions import InvalidUser
 from src.users.exceptions import (
     EmailVerificationExpired,
     ExistedUserCheck,
-    InvalidPasswordMatch, 
-    SubscriptionAssignmentFailed, 
+    InvalidPasswordMatch,
     TooManyVerificationResend
 )
 from src.users.models import User
@@ -29,11 +27,6 @@ from src.users.models import User
 from src.auth.services import get_password_hash, verify_reset_token, create_reset_token
 from src.auth.dependencies import get_current_user
 from src.auth.send_mail import mail_settings
-
-from src.subscriptions.services import SubscriptionService
-
-
-logger = logging.getLogger(__name__)
 
 
 user_route = APIRouter(
@@ -81,15 +74,6 @@ async def register(user: UserCreate,
     await db.commit()
     await db.refresh(new_user)
     
-    # Auto-Assign free plan to new user
-    subscription_service = SubscriptionService(db)
-    try:
-        await subscription_service.assign_free_plan(new_user.id)
-        logger.info("Assigned free plan to user %s", new_user.id)
-    except Exception as exc:
-        logger.exception("Failed to assign free plan to user %s", new_user.id)
-        raise SubscriptionAssignmentFailed() from exc
-
     redis = await create_pool(RedisSettings(host = settings.REDIS_HOST, port = settings.REDIS_PORT))
     token = str(uuid.uuid4())
     await redis.setex(f"verify:{token}", 24 * 3600, str(new_user.id))

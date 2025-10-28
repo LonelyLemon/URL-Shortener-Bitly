@@ -1,9 +1,8 @@
 from datetime import datetime, timezone
-from typing import Optional, Tuple
+from typing import Tuple
 from fastapi import Request, HTTPException, BackgroundTasks, status
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.responses import Response
-import json
 from cachetools import TTLCache
 
 from src.core.database import get_async_session
@@ -13,7 +12,6 @@ from src.usage.notifications import UsageNotificationService
 from src.usage.models import UsageType  # Added import
 from src.auth.dependencies import get_current_user_from_token
 from src.core.exceptions import UsageLimitExceeded
-from src.core.config import settings
 
 class UsageEnforcementMiddleware(BaseHTTPMiddleware):
     def __init__(self, app):
@@ -123,7 +121,6 @@ class UsageEnforcementMiddleware(BaseHTTPMiddleware):
             "/docs",
             "/openapi.json",
             "/metrics",
-            "/subscriptions/plans",  # Allow plan viewing without enforcement
             "/auth/login",
             "/auth/register"
         ]
